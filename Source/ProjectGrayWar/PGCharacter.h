@@ -8,6 +8,7 @@
 #include "PGCharacter.generated.h"
 
 class UCameraComponent;
+class UPointLightComponent;
 class UInputMappingContext;
 class UInputAction;
 class UUserWidget;
@@ -38,6 +39,13 @@ private:
 	// Camera
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	UCameraComponent* FirstPersonCamera;
+
+	// Temporary muzzle flash light
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UPointLightComponent* MuzzleFlashLight;
+
+	FTimerHandle MuzzleFlashTimerHandle;
+	float MuzzleFlashDuration;
 
 	// Enhanced Input
 	UPROPERTY()
@@ -127,4 +135,8 @@ private:
 
 	// Impact functions
 	void SpawnBulletHole(const FHitResult& HitResult);
+
+	// Muzzle flash functions
+	void ShowMuzzleFlash();
+	void HideMuzzleFlash();
 };

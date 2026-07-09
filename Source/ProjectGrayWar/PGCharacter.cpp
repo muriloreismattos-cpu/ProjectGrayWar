@@ -4,6 +4,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
@@ -40,6 +41,9 @@ APGCharacter::APGCharacter()
 	TimeBetweenShots = 1.0f / FireRate;
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
+
+	// Muzzle flash tuning
+	MuzzleFlashDuration = 0.04f;
 
 	FireSound = nullptr;
 
@@ -108,11 +112,29 @@ APGCharacter::APGCharacter()
 	GetCharacterMovement()->JumpZVelocity = 390.0f;
 	GetCharacterMovement()->AirControl = 0.18f;
 
+	// First person camera
 	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->SetFieldOfView(NormalFOV);
+
+	// Temporary muzzle flash light
+	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlashLight"));
+	MuzzleFlashLight->SetupAttachment(FirstPersonCamera);
+
+	// Posição temporária simulando cano de arma em primeira pessoa
+	// X = para frente
+	// Y = para direita
+	// Z = cima/baixo
+	MuzzleFlashLight->SetRelativeLocation(FVector(115.0f, 28.0f, -4.0f));
+
+	// Luz curta para parecer clarão do cano, não luz vindo do corpo
+	MuzzleFlashLight->SetIntensity(4500.0f);
+	MuzzleFlashLight->SetAttenuationRadius(90.0f);
+	MuzzleFlashLight->SetLightColor(FLinearColor(1.0f, 0.58f, 0.18f));
+	MuzzleFlashLight->SetCastShadows(false);
+	MuzzleFlashLight->SetVisibility(false);
 
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> MappingContextObj(
 		TEXT("/Game/Core/Input/IMC_Player.IMC_Player")
@@ -176,6 +198,11 @@ void APGCharacter::BeginPlay()
 	if (FirstPersonCamera)
 	{
 		FirstPersonCamera->SetFieldOfView(NormalFOV);
+	}
+
+	if (MuzzleFlashLight)
+	{
+		MuzzleFlashLight->SetVisibility(false);
 	}
 
 	if (HitMarkerWidgetClass)
@@ -344,6 +371,8 @@ void APGCharacter::Fire()
 		return;
 	}
 
+	ShowMuzzleFlash();
+
 	if (FireSound)
 	{
 		UGameplayStatics::PlaySoundAtLocation(
@@ -491,4 +520,32 @@ void APGCharacter::SpawnBulletHole(const FHitResult& HitResult)
 		DecalRotation,
 		BulletHoleLifeSpan
 	);
+}
+
+void APGCharacter::ShowMuzzleFlash()
+{
+	if (!MuzzleFlashLight || !GetWorld())
+	{
+		return;
+	}
+
+	MuzzleFlashLight->SetVisibility(true);
+
+	GetWorldTimerManager().ClearTimer(MuzzleFlashTimerHandle);
+
+	GetWorldTimerManager().SetTimer(
+		MuzzleFlashTimerHandle,
+		this,
+		&APGCharacter::HideMuzzleFlash,
+		MuzzleFlashDuration,
+		false
+	);
+}
+
+void APGCharacter::HideMuzzleFlash()
+{
+	if (MuzzleFlashLight)
+	{
+		MuzzleFlashLight->SetVisibility(false);
+	}
 }
