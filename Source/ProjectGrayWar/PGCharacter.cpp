@@ -1,6 +1,5 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
-
 #include "PGCharacter.h"
 
 #include "Camera/CameraComponent.h"
@@ -11,68 +10,55 @@
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "DrawDebugHelpers.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputComponent.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
 
-
 APGCharacter::APGCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	// Movement tuning - base estilo FPS arcade clássico
 	WalkSpeed = 600.0f;
 	SprintSpeed = 820.0f;
 
-	// FOV tuning - sprint leve, estilo COD clássico
 	NormalFOV = 90.0f;
 	SprintFOV = 96.0f;
 	TargetFOV = NormalFOV;
 	FOVInterpSpeed = 8.0f;
 
-	// Weapon / Fire tuning
 	FireRange = 10000.0f;
-
-	// 10 tiros por segundo = rifle automático arcade
 	FireRate = 10.0f;
 	TimeBetweenShots = 1.0f / FireRate;
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
 
-	// Recoil tuning - temporário universal
 	RecoilPitch = 0.45f;
 	RecoilYawMin = -0.15f;
 	RecoilYawMax = 0.15f;
 
-	// Character rotation setup
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationRoll = false;
 
 	GetCharacterMovement()->bOrientRotationToMovement = false;
-
-	// Velocidade
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
-	// Feeling de movimento - mais seco, responsivo e menos "escorregadio"
 	GetCharacterMovement()->MaxAcceleration = 8192.0f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 8192.0f;
 	GetCharacterMovement()->GroundFriction = 12.0f;
 
-	// Pulo - menos flutuante
 	GetCharacterMovement()->JumpZVelocity = 390.0f;
 	GetCharacterMovement()->AirControl = 0.18f;
 
-	// First person camera
 	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->SetFieldOfView(NormalFOV);
 
-	// Load Enhanced Input assets directly from Content/Core/Input
 	static ConstructorHelpers::FObjectFinder<UInputMappingContext> MappingContextObj(
 		TEXT("/Game/Core/Input/IMC_Player.IMC_Player")
 	);
@@ -128,7 +114,6 @@ APGCharacter::APGCharacter()
 	}
 }
 
-
 void APGCharacter::BeginPlay()
 {
 	Super::BeginPlay();
@@ -154,27 +139,22 @@ void APGCharacter::BeginPlay()
 	}
 }
 
-
 void APGCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	// Interpolação suave do FOV
 	if (FirstPersonCamera)
 	{
 		const float CurrentFOV = FirstPersonCamera->FieldOfView;
 		const float NewFOV = FMath::FInterpTo(CurrentFOV, TargetFOV, DeltaTime, FOVInterpSpeed);
-
 		FirstPersonCamera->SetFieldOfView(NewFOV);
 	}
 
-	// Rifle automático: enquanto o botão estiver pressionado, tenta atirar respeitando fire rate
 	if (bIsFiring)
 	{
 		TryFire();
 	}
 }
-
 
 void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
@@ -215,7 +195,6 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	}
 }
 
-
 void APGCharacter::Move(const FInputActionValue& Value)
 {
 	const FVector2D MovementVector = Value.Get<FVector2D>();
@@ -233,7 +212,6 @@ void APGCharacter::Move(const FInputActionValue& Value)
 	}
 }
 
-
 void APGCharacter::Look(const FInputActionValue& Value)
 {
 	const FVector2D LookAxisVector = Value.Get<FVector2D>();
@@ -242,18 +220,15 @@ void APGCharacter::Look(const FInputActionValue& Value)
 	AddControllerPitchInput(LookAxisVector.Y);
 }
 
-
 void APGCharacter::StartJump()
 {
 	Jump();
 }
 
-
 void APGCharacter::StopJump()
 {
 	StopJumping();
 }
-
 
 void APGCharacter::StartSprint()
 {
@@ -261,13 +236,11 @@ void APGCharacter::StartSprint()
 	TargetFOV = SprintFOV;
 }
 
-
 void APGCharacter::StopSprint()
 {
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	TargetFOV = NormalFOV;
 }
-
 
 void APGCharacter::StartFire()
 {
@@ -275,12 +248,10 @@ void APGCharacter::StartFire()
 	TryFire();
 }
 
-
 void APGCharacter::StopFire()
 {
 	bIsFiring = false;
 }
-
 
 void APGCharacter::TryFire()
 {
@@ -299,7 +270,6 @@ void APGCharacter::TryFire()
 	LastFireTime = CurrentTime;
 	Fire();
 }
-
 
 void APGCharacter::Fire()
 {
@@ -351,6 +321,14 @@ void APGCharacter::Fire()
 		if (AActor* HitActor = HitResult.GetActor())
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Hit: %s"), *HitActor->GetName());
+
+			UGameplayStatics::ApplyDamage(
+				HitActor,
+				34.0f,
+				GetController(),
+				this,
+				UDamageType::StaticClass()
+			);
 		}
 	}
 	else
@@ -361,13 +339,10 @@ void APGCharacter::Fire()
 	ApplyRecoil();
 }
 
-
 void APGCharacter::ApplyRecoil()
 {
-	// Recoil vertical: joga a mira para cima
 	AddControllerPitchInput(-RecoilPitch);
 
-	// Recoil horizontal: pequena variação lateral aleatória
 	const float RandomYaw = FMath::FRandRange(RecoilYawMin, RecoilYawMax);
 	AddControllerYawInput(RandomYaw);
 }
