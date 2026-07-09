@@ -78,6 +78,9 @@ private:
 	UPROPERTY()
 	USoundBase* FireSound;
 
+	UPROPERTY()
+	USoundBase* HitMarkerSound;
+
 	// Recoil tuning - temporário universal, depois vai para cada arma
 	float RecoilPitch;
 	float RecoilYawMin;

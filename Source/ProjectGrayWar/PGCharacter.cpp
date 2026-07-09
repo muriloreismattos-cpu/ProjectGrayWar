@@ -51,6 +51,17 @@ APGCharacter::APGCharacter()
 		FireSound = FireSoundObj.Object;
 	}
 
+	HitMarkerSound = nullptr;
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> HitMarkerSoundObj(
+		TEXT("/Game/Audio/S_HitMarker.S_HitMarker")
+	);
+
+	if (HitMarkerSoundObj.Succeeded())
+	{
+		HitMarkerSound = HitMarkerSoundObj.Object;
+	}
+
 	RecoilPitch = 0.45f;
 	RecoilYawMin = -0.15f;
 	RecoilYawMax = 0.15f;
@@ -324,7 +335,7 @@ void APGCharacter::Fire()
 			this,
 			FireSound,
 			FirstPersonCamera->GetComponentLocation(),
-			1.0f,
+			0.35f,
 			1.0f
 		);
 	}
@@ -414,6 +425,17 @@ void APGCharacter::ShowHitMarker()
 	}
 
 	HitMarkerWidget->SetVisibility(ESlateVisibility::Visible);
+
+	if (HitMarkerSound && FirstPersonCamera)
+	{
+		UGameplayStatics::PlaySoundAtLocation(
+			this,
+			HitMarkerSound,
+			FirstPersonCamera->GetComponentLocation(),
+			1.0f,
+			1.0f
+		);
+	}
 
 	GetWorldTimerManager().ClearTimer(HitMarkerTimerHandle);
 
