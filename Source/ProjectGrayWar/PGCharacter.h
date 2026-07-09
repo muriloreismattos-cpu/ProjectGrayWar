@@ -1,0 +1,95 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "InputActionValue.h"
+
+#include "PGCharacter.generated.h"
+
+class UCameraComponent;
+class UInputMappingContext;
+class UInputAction;
+
+UCLASS()
+class PROJECTGRAYWAR_API APGCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+
+	APGCharacter();
+
+protected:
+
+	virtual void BeginPlay() override;
+
+public:
+
+	virtual void Tick(float DeltaTime) override;
+
+	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+private:
+
+	// Camera
+	UPROPERTY(VisibleAnywhere, Category = "Camera")
+	UCameraComponent* FirstPersonCamera;
+
+	// Enhanced Input
+	UPROPERTY()
+	UInputMappingContext* DefaultMappingContext;
+
+	UPROPERTY()
+	UInputAction* MoveAction;
+
+	UPROPERTY()
+	UInputAction* LookAction;
+
+	UPROPERTY()
+	UInputAction* JumpAction;
+
+	UPROPERTY()
+	UInputAction* SprintAction;
+
+	UPROPERTY()
+	UInputAction* FireAction;
+
+	// Movement tuning
+	float WalkSpeed;
+	float SprintSpeed;
+
+	// FOV tuning
+	float NormalFOV;
+	float SprintFOV;
+	float TargetFOV;
+	float FOVInterpSpeed;
+
+	// Weapon / Fire tuning
+	float FireRange;
+	float FireRate;
+	float TimeBetweenShots;
+	float LastFireTime;
+	bool bIsFiring;
+
+	// Recoil tuning - temporário universal, depois vai para cada arma
+	float RecoilPitch;
+	float RecoilYawMin;
+	float RecoilYawMax;
+
+	// Input functions
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
+
+	void StartJump();
+	void StopJump();
+
+	void StartSprint();
+	void StopSprint();
+
+	void StartFire();
+	void StopFire();
+	void TryFire();
+	void Fire();
+
+	void ApplyRecoil();
+};
