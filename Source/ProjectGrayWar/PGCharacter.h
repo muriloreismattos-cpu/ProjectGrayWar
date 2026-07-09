@@ -11,6 +11,7 @@ class UCameraComponent;
 class UInputMappingContext;
 class UInputAction;
 class UUserWidget;
+class USoundBase;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGCharacter : public ACharacter
@@ -72,6 +73,10 @@ private:
 	float TimeBetweenShots;
 	float LastFireTime;
 	bool bIsFiring;
+
+	// Weapon audio
+	UPROPERTY()
+	USoundBase* FireSound;
 
 	// Recoil tuning - temporário universal, depois vai para cada arma
 	float RecoilPitch;

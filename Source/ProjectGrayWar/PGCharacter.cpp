@@ -13,6 +13,7 @@
 #include "DrawDebugHelpers.h"
 #include "Kismet/GameplayStatics.h"
 #include "Blueprint/UserWidget.h"
+#include "Sound/SoundBase.h"
 
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputComponent.h"
@@ -38,6 +39,17 @@ APGCharacter::APGCharacter()
 	TimeBetweenShots = 1.0f / FireRate;
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
+
+	FireSound = nullptr;
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> FireSoundObj(
+		TEXT("/Game/Audio/S_Gunshot.S_Gunshot")
+	);
+
+	if (FireSoundObj.Succeeded())
+	{
+		FireSound = FireSoundObj.Object;
+	}
 
 	RecoilPitch = 0.45f;
 	RecoilYawMin = -0.15f;
@@ -304,6 +316,17 @@ void APGCharacter::Fire()
 	if (!FirstPersonCamera || !GetWorld())
 	{
 		return;
+	}
+
+	if (FireSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(
+			this,
+			FireSound,
+			FirstPersonCamera->GetComponentLocation(),
+			1.0f,
+			1.0f
+		);
 	}
 
 	const FVector TraceStart = FirstPersonCamera->GetComponentLocation();
