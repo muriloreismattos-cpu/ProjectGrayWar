@@ -14,6 +14,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Blueprint/UserWidget.h"
 #include "Sound/SoundBase.h"
+#include "Materials/MaterialInterface.h"
 
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputComponent.h"
@@ -60,6 +61,20 @@ APGCharacter::APGCharacter()
 	if (HitMarkerSoundObj.Succeeded())
 	{
 		HitMarkerSound = HitMarkerSoundObj.Object;
+	}
+
+	// Bullet hole decal
+	BulletHoleDecal = nullptr;
+	BulletHoleSize = FVector(8.0f, 8.0f, 8.0f);
+	BulletHoleLifeSpan = 12.0f;
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BulletHoleDecalObj(
+		TEXT("/Game/Materials/M_BulletHole.M_BulletHole")
+	);
+
+	if (BulletHoleDecalObj.Succeeded())
+	{
+		BulletHoleDecal = BulletHoleDecalObj.Object;
 	}
 
 	RecoilPitch = 0.45f;
@@ -380,6 +395,8 @@ void APGCharacter::Fire()
 			0.15f
 		);
 
+		SpawnBulletHole(HitResult);
+
 		if (AActor* HitActor = HitResult.GetActor())
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Hit: %s"), *HitActor->GetName());
@@ -454,4 +471,24 @@ void APGCharacter::HideHitMarker()
 	{
 		HitMarkerWidget->SetVisibility(ESlateVisibility::Hidden);
 	}
+}
+
+void APGCharacter::SpawnBulletHole(const FHitResult& HitResult)
+{
+	if (!BulletHoleDecal || !GetWorld())
+	{
+		return;
+	}
+
+	const FVector DecalLocation = HitResult.ImpactPoint + HitResult.ImpactNormal * 1.0f;
+	const FRotator DecalRotation = HitResult.ImpactNormal.Rotation();
+
+	UGameplayStatics::SpawnDecalAtLocation(
+		GetWorld(),
+		BulletHoleDecal,
+		BulletHoleSize,
+		DecalLocation,
+		DecalRotation,
+		BulletHoleLifeSpan
+	);
 }

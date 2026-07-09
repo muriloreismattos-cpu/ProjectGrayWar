@@ -12,6 +12,7 @@ class UInputMappingContext;
 class UInputAction;
 class UUserWidget;
 class USoundBase;
+class UMaterialInterface;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGCharacter : public ACharacter
@@ -81,6 +82,13 @@ private:
 	UPROPERTY()
 	USoundBase* HitMarkerSound;
 
+	// Impact visuals
+	UPROPERTY()
+	UMaterialInterface* BulletHoleDecal;
+
+	FVector BulletHoleSize;
+	float BulletHoleLifeSpan;
+
 	// Recoil tuning - temporário universal, depois vai para cada arma
 	float RecoilPitch;
 	float RecoilYawMin;
@@ -116,4 +124,7 @@ private:
 	// Hitmarker functions
 	void ShowHitMarker();
 	void HideHitMarker();
+
+	// Impact functions
+	void SpawnBulletHole(const FHitResult& HitResult);
 };
