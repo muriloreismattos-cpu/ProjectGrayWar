@@ -3,12 +3,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
+#include "TimerManager.h"
 
 #include "PGCharacter.generated.h"
 
 class UCameraComponent;
 class UInputMappingContext;
 class UInputAction;
+class UUserWidget;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGCharacter : public ACharacter
@@ -76,6 +78,16 @@ private:
 	float RecoilYawMin;
 	float RecoilYawMax;
 
+	// Hitmarker UI
+	UPROPERTY()
+	TSubclassOf<UUserWidget> HitMarkerWidgetClass;
+
+	UPROPERTY()
+	UUserWidget* HitMarkerWidget;
+
+	FTimerHandle HitMarkerTimerHandle;
+	float HitMarkerDisplayTime;
+
 	// Input functions
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
@@ -92,4 +104,8 @@ private:
 	void Fire();
 
 	void ApplyRecoil();
+
+	// Hitmarker functions
+	void ShowHitMarker();
+	void HideHitMarker();
 };

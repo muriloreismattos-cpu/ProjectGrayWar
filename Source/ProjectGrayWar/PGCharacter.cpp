@@ -6,16 +6,20 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/DamageType.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "DrawDebugHelpers.h"
 #include "Kismet/GameplayStatics.h"
+#include "Blueprint/UserWidget.h"
 
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputComponent.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
+
+#include "PGTargetDummy.h"
 
 APGCharacter::APGCharacter()
 {
@@ -38,6 +42,19 @@ APGCharacter::APGCharacter()
 	RecoilPitch = 0.45f;
 	RecoilYawMin = -0.15f;
 	RecoilYawMax = 0.15f;
+
+	// Hitmarker UI
+	HitMarkerWidget = nullptr;
+	HitMarkerDisplayTime = 0.08f;
+
+	static ConstructorHelpers::FClassFinder<UUserWidget> HitMarkerWidgetObj(
+		TEXT("/Game/UI/WBP_HitMarker")
+	);
+
+	if (HitMarkerWidgetObj.Succeeded())
+	{
+		HitMarkerWidgetClass = HitMarkerWidgetObj.Class;
+	}
 
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = true;
@@ -121,6 +138,17 @@ void APGCharacter::BeginPlay()
 	if (FirstPersonCamera)
 	{
 		FirstPersonCamera->SetFieldOfView(NormalFOV);
+	}
+
+	if (HitMarkerWidgetClass)
+	{
+		HitMarkerWidget = CreateWidget<UUserWidget>(GetWorld(), HitMarkerWidgetClass);
+
+		if (HitMarkerWidget)
+		{
+			HitMarkerWidget->AddToViewport();
+			HitMarkerWidget->SetVisibility(ESlateVisibility::Hidden);
+		}
 	}
 
 	if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
@@ -322,13 +350,21 @@ void APGCharacter::Fire()
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Hit: %s"), *HitActor->GetName());
 
-			UGameplayStatics::ApplyDamage(
-				HitActor,
-				34.0f,
-				GetController(),
-				this,
-				UDamageType::StaticClass()
-			);
+			if (Cast<APGTargetDummy>(HitActor))
+			{
+				const float DamageApplied = UGameplayStatics::ApplyDamage(
+					HitActor,
+					34.0f,
+					GetController(),
+					this,
+					UDamageType::StaticClass()
+				);
+
+				if (DamageApplied > 0.0f)
+				{
+					ShowHitMarker();
+				}
+			}
 		}
 	}
 	else
@@ -345,4 +381,32 @@ void APGCharacter::ApplyRecoil()
 
 	const float RandomYaw = FMath::FRandRange(RecoilYawMin, RecoilYawMax);
 	AddControllerYawInput(RandomYaw);
+}
+
+void APGCharacter::ShowHitMarker()
+{
+	if (!HitMarkerWidget || !GetWorld())
+	{
+		return;
+	}
+
+	HitMarkerWidget->SetVisibility(ESlateVisibility::Visible);
+
+	GetWorldTimerManager().ClearTimer(HitMarkerTimerHandle);
+
+	GetWorldTimerManager().SetTimer(
+		HitMarkerTimerHandle,
+		this,
+		&APGCharacter::HideHitMarker,
+		HitMarkerDisplayTime,
+		false
+	);
+}
+
+void APGCharacter::HideHitMarker()
+{
+	if (HitMarkerWidget)
+	{
+		HitMarkerWidget->SetVisibility(ESlateVisibility::Hidden);
+	}
 }
