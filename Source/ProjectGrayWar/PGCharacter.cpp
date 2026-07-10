@@ -2,6 +2,8 @@
 
 #include "PGCharacter.h"
 
+#include "PGFragGrenade.h"
+
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
@@ -390,6 +392,13 @@ APGCharacter::APGCharacter()
 	HeadshotHits = 0;
 	Kills = 0;
 	TotalDamageDealt = 0.0f;
+
+	FragGrenadeClass = APGFragGrenade::StaticClass();
+	FragGrenadeCount = 2;
+	MaxFragGrenadeCount = 2;
+	FragThrowCooldown = 0.65f;
+	LastFragThrowTime = -999.0f;
+	FragThrowSpeed = 1250.0f;
 
 	static ConstructorHelpers::FClassFinder<UUserWidget> HitMarkerWidgetObj(
 		TEXT("/Game/UI/WBP_HitMarker")
@@ -1050,6 +1059,10 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	// Training stats reset.
 	// P = zera estatísticas de treino no HUD.
 	PlayerInputComponent->BindKey(EKeys::P, IE_Pressed, this, &APGCharacter::ResetCombatStats);
+
+	// Grenade.
+	// G = arremessa granada frag.
+	PlayerInputComponent->BindKey(EKeys::G, IE_Pressed, this, &APGCharacter::ThrowFragGrenade);
 }
 
 void APGCharacter::Move(const FInputActionValue& Value)
@@ -1482,6 +1495,78 @@ void APGCharacter::UpdateSlide(float DeltaTime)
 	}
 
 	AddMovementInput(SlideDirection, 1.0f, true);
+}
+
+void APGCharacter::ThrowFragGrenade()
+{
+	if (!GetWorld() || !FirstPersonCamera || !FragGrenadeClass)
+	{
+		return;
+	}
+
+	if (bIsReloading || bIsSwitchingWeapon || bIsSliding)
+	{
+		return;
+	}
+
+	if (FragGrenadeCount <= 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No frag grenades left"));
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+
+	if (CurrentTime - LastFragThrowTime < FragThrowCooldown)
+	{
+		return;
+	}
+
+	LastFragThrowTime = CurrentTime;
+	FragGrenadeCount--;
+
+	bIsFiring = false;
+	bIsSprinting = false;
+	TargetLeanDirection = 0.0f;
+
+	ApplyCurrentMovementSpeed();
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+	UpdateAmmoHUD();
+
+	const FVector CameraLocation = FirstPersonCamera->GetComponentLocation();
+	const FVector ThrowDirection = FirstPersonCamera->GetForwardVector();
+
+	const FVector SpawnLocation =
+		CameraLocation +
+		ThrowDirection * 90.0f +
+		FirstPersonCamera->GetRightVector() * 14.0f -
+		FirstPersonCamera->GetUpVector() * 10.0f;
+
+	const FRotator SpawnRotation = ThrowDirection.Rotation();
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.Instigator = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	APGFragGrenade* Grenade = GetWorld()->SpawnActor<APGFragGrenade>(
+		FragGrenadeClass,
+		SpawnLocation,
+		SpawnRotation,
+		SpawnParams
+	);
+
+	if (Grenade)
+	{
+		const FVector LaunchVelocity =
+			ThrowDirection * FragThrowSpeed +
+			FVector(0.0f, 0.0f, FragThrowSpeed * 0.18f);
+
+		Grenade->Launch(LaunchVelocity);
+
+		UE_LOG(LogTemp, Warning, TEXT("Frag grenade thrown. Left: %d"), FragGrenadeCount);
+	}
 }
 
 void APGCharacter::StartFire()
@@ -2935,12 +3020,14 @@ void APGCharacter::UpdateAmmoHUD()
 			: FString(TEXT("STAM"));
 
 		const FString AmmoString = FString::Printf(
-			TEXT("Slot %d - %s [%s]\n%d / %d\n%s: %.0f%%\nK: %d | H: %d/%d | HS: %d | ACC: %.0f%%"),
+			TEXT("Slot %d - %s [%s]\n%d / %d\nFRAG: %d / %d | %s: %.0f%%\nK: %d | H: %d/%d | HS: %d | ACC: %.0f%%"),
 			CurrentWeaponSlotIndex + 1,
 			*WeaponNameString,
 			*FireModeString,
 			CurrentAmmoInMagazine,
 			ReserveAmmo,
+			FragGrenadeCount,
+			MaxFragGrenadeCount,
 			*StaminaStateString,
 			MaxStamina > 0.0f ? (CurrentStamina / MaxStamina) * 100.0f : 0.0f,
 			Kills,

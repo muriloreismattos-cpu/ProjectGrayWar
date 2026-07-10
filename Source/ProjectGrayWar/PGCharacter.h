@@ -18,6 +18,7 @@ class UUserWidget;
 class UTextBlock;
 class USoundBase;
 class UMaterialInterface;
+class APGFragGrenade;
 
 USTRUCT(BlueprintType)
 struct FPGWeaponConfig
@@ -590,6 +591,16 @@ private:
 	int32 Kills;
 	float TotalDamageDealt;
 
+	// Grenade system
+	UPROPERTY(EditAnywhere, Category = "Grenades")
+	TSubclassOf<AActor> FragGrenadeClass;
+
+	int32 FragGrenadeCount;
+	int32 MaxFragGrenadeCount;
+	float FragThrowCooldown;
+	float LastFragThrowTime;
+	float FragThrowSpeed;
+
 	// Input functions
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
@@ -617,6 +628,8 @@ private:
 	void StartSlide();
 	void StopSlide();
 	void UpdateSlide(float DeltaTime);
+
+	void ThrowFragGrenade();
 
 	void StartFire();
 	void StopFire();
