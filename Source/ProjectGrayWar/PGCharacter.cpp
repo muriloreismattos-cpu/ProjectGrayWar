@@ -393,6 +393,17 @@ APGCharacter::APGCharacter()
 	Kills = 0;
 	TotalDamageDealt = 0.0f;
 
+	MaxHealth = 100.0f;
+	CurrentHealth = MaxHealth;
+	MaxArmor = 100.0f;
+	CurrentArmor = 0.0f;
+	ArmorDamageAbsorption = 0.65f;
+	DeathRespawnDelay = 2.5f;
+	bIsDead = false;
+	PlayerDeaths = 0;
+	RespawnLocation = FVector::ZeroVector;
+	RespawnRotation = FRotator::ZeroRotator;
+
 	FragGrenadeClass = APGFragGrenade::StaticClass();
 	FragGrenadeCount = 2;
 	MaxFragGrenadeCount = 2;
@@ -693,6 +704,9 @@ APGCharacter::APGCharacter()
 void APGCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	RespawnLocation = GetActorLocation();
+	RespawnRotation = GetActorRotation();
 
 	if (FirstPersonCamera)
 	{
@@ -1067,6 +1081,11 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 
 void APGCharacter::Move(const FInputActionValue& Value)
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	const FVector2D MovementVector = Value.Get<FVector2D>();
 
 	if (Controller)
@@ -1084,6 +1103,11 @@ void APGCharacter::Move(const FInputActionValue& Value)
 
 void APGCharacter::Look(const FInputActionValue& Value)
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	const FVector2D LookAxisVector = Value.Get<FVector2D>();
 
 	const float CurrentLookSensitivity = bIsAiming ? AimLookSensitivity : LookSensitivity;
@@ -1291,6 +1315,11 @@ void APGCharacter::StopLeanRight()
 
 void APGCharacter::StartSprint()
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	if (bIsAiming || bIsReloading || bIsFiring || bIsSwitchingWeapon || bIsSliding)
 	{
 		return;
@@ -1334,6 +1363,11 @@ void APGCharacter::StopSprint()
 
 void APGCharacter::StartAim()
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	if (bIsReloading || bIsSwitchingWeapon || bIsSliding)
 	{
 		return;
@@ -1381,6 +1415,11 @@ void APGCharacter::UpdateTargetFOV()
 
 void APGCharacter::StartSlide()
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	if (!GetWorld() || !GetCharacterMovement())
 	{
 		return;
@@ -1497,6 +1536,123 @@ void APGCharacter::UpdateSlide(float DeltaTime)
 	AddMovementInput(SlideDirection, 1.0f, true);
 }
 
+bool APGCharacter::AddHealth(float Amount)
+{
+	if (Amount <= 0.0f || bIsDead)
+	{
+		return false;
+	}
+
+	if (CurrentHealth >= MaxHealth)
+	{
+		return false;
+	}
+
+	const float OldHealth = CurrentHealth;
+	CurrentHealth = FMath::Clamp(CurrentHealth + Amount, 0.0f, MaxHealth);
+
+	const bool bChanged = CurrentHealth != OldHealth;
+
+	if (bChanged)
+	{
+		UpdateAmmoHUD();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Picked health: +%.0f | HP: %.0f/%.0f"),
+			CurrentHealth - OldHealth,
+			CurrentHealth,
+			MaxHealth
+		);
+	}
+
+	return bChanged;
+}
+
+bool APGCharacter::AddArmor(float Amount)
+{
+	if (Amount <= 0.0f || bIsDead)
+	{
+		return false;
+	}
+
+	if (CurrentArmor >= MaxArmor)
+	{
+		return false;
+	}
+
+	const float OldArmor = CurrentArmor;
+	CurrentArmor = FMath::Clamp(CurrentArmor + Amount, 0.0f, MaxArmor);
+
+	const bool bChanged = CurrentArmor != OldArmor;
+
+	if (bChanged)
+	{
+		UpdateAmmoHUD();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Picked armor: +%.0f | ARM: %.0f/%.0f"),
+			CurrentArmor - OldArmor,
+			CurrentArmor,
+			MaxArmor
+		);
+	}
+
+	return bChanged;
+}
+
+bool APGCharacter::ApplyPlayerDamage(float DamageAmount, AActor* DamageCauser)
+{
+	if (DamageAmount <= 0.0f || bIsDead)
+	{
+		return false;
+	}
+
+	float RemainingDamage = DamageAmount;
+
+	if (CurrentArmor > 0.0f)
+	{
+		const float DamageToArmor = FMath::Min(CurrentArmor, DamageAmount * ArmorDamageAbsorption);
+		CurrentArmor = FMath::Clamp(CurrentArmor - DamageToArmor, 0.0f, MaxArmor);
+		RemainingDamage -= DamageToArmor;
+	}
+
+	if (RemainingDamage > 0.0f)
+	{
+		CurrentHealth = FMath::Clamp(CurrentHealth - RemainingDamage, 0.0f, MaxHealth);
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player damaged: %.1f by %s | HP: %.0f/%.0f | ARM: %.0f/%.0f"),
+		DamageAmount,
+		DamageCauser ? *DamageCauser->GetName() : TEXT("Unknown"),
+		CurrentHealth,
+		MaxHealth,
+		CurrentArmor,
+		MaxArmor
+	);
+
+	UpdateAmmoHUD();
+
+	if (CurrentHealth <= 0.0f)
+	{
+		Die();
+	}
+
+	return true;
+}
+
+float APGCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	const bool bAppliedDamage = ApplyPlayerDamage(DamageAmount, DamageCauser);
+	return bAppliedDamage ? DamageAmount : 0.0f;
+}
+
 bool APGCharacter::AddReserveAmmoToCurrentWeapon(int32 Amount)
 {
 	if (Amount <= 0)
@@ -1558,6 +1714,11 @@ bool APGCharacter::AddFragGrenades(int32 Amount)
 
 void APGCharacter::ThrowFragGrenade()
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	if (!GetWorld() || !FirstPersonCamera || !FragGrenadeClass)
 	{
 		return;
@@ -1630,6 +1791,11 @@ void APGCharacter::ThrowFragGrenade()
 
 void APGCharacter::StartFire()
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	if (bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
@@ -1708,6 +1874,11 @@ void APGCharacter::FireAfterSprintOutDelay()
 
 void APGCharacter::TryFire()
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	if (!GetWorld() || bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
@@ -2050,6 +2221,7 @@ void APGCharacter::ResetCombatStats()
 	HeadshotHits = 0;
 	Kills = 0;
 	TotalDamageDealt = 0.0f;
+	PlayerDeaths = 0;
 
 	UpdateAmmoHUD();
 
@@ -2261,6 +2433,93 @@ void APGCharacter::UpdateMagazineVisualReload(float DeltaTime)
 	}
 
 	WeaponMagazine->SetRelativeLocation(TargetMagazineLocation);
+}
+
+void APGCharacter::Die()
+{
+	if (bIsDead)
+	{
+		return;
+	}
+
+	bIsDead = true;
+	PlayerDeaths++;
+
+	bIsFiring = false;
+	bIsSprinting = false;
+	bIsAiming = false;
+	bIsReloading = false;
+	bIsSliding = false;
+	TargetLeanDirection = 0.0f;
+	CurrentLeanDirection = 0.0f;
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(ReloadTimerHandle);
+		GetWorldTimerManager().ClearTimer(SprintOutFireTimerHandle);
+		GetWorldTimerManager().ClearTimer(WeaponSwitchTimerHandle);
+	}
+
+	if (GetCharacterMovement())
+	{
+		GetCharacterMovement()->DisableMovement();
+	}
+
+	SetActorEnableCollision(false);
+
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+	SetReloadHUDVisible(false);
+	UpdateAmmoHUD();
+
+	UE_LOG(LogTemp, Error, TEXT("Player died. Respawning in %.1f seconds."), DeathRespawnDelay);
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().SetTimer(
+			PlayerRespawnTimerHandle,
+			this,
+			&APGCharacter::RespawnPlayer,
+			DeathRespawnDelay,
+			false
+		);
+	}
+}
+
+void APGCharacter::RespawnPlayer()
+{
+	bIsDead = false;
+
+	CurrentHealth = MaxHealth;
+	CurrentArmor = 0.0f;
+	CurrentStamina = MaxStamina;
+	bStaminaExhausted = false;
+
+	bIsFiring = false;
+	bIsSprinting = false;
+	bIsAiming = false;
+	bIsReloading = false;
+	bIsSliding = false;
+	bIsSwitchingWeapon = false;
+	TargetLeanDirection = 0.0f;
+	CurrentLeanDirection = 0.0f;
+
+	SetActorLocationAndRotation(RespawnLocation, RespawnRotation, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorEnableCollision(true);
+
+	if (GetCharacterMovement())
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		GetCharacterMovement()->StopMovementImmediately();
+		GetCharacterMovement()->BrakingFrictionFactor = DefaultBrakingFrictionFactor;
+	}
+
+	ApplyCurrentMovementSpeed();
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+	UpdateAmmoHUD();
+
+	UE_LOG(LogTemp, Warning, TEXT("Player respawned | HP: %.0f/%.0f"), CurrentHealth, MaxHealth);
 }
 
 void APGCharacter::InitializeWeaponInventory()
@@ -2825,6 +3084,11 @@ void APGCharacter::ApplyWeaponConfig()
 
 void APGCharacter::StartReload()
 {
+	if (bIsDead)
+	{
+		return;
+	}
+
 	if (bIsReloading || bIsSwitchingWeapon)
 	{
 		return;

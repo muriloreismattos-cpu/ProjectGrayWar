@@ -235,6 +235,11 @@ public:
 
 	bool AddReserveAmmoToCurrentWeapon(int32 Amount);
 	bool AddFragGrenades(int32 Amount);
+	bool AddHealth(float Amount);
+	bool AddArmor(float Amount);
+	bool ApplyPlayerDamage(float DamageAmount, AActor* DamageCauser);
+
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 protected:
 
@@ -594,6 +599,19 @@ private:
 	int32 Kills;
 	float TotalDamageDealt;
 
+	// Player health system
+	float MaxHealth;
+	float CurrentHealth;
+	float MaxArmor;
+	float CurrentArmor;
+	float ArmorDamageAbsorption;
+	float DeathRespawnDelay;
+	bool bIsDead;
+	int32 PlayerDeaths;
+	FVector RespawnLocation;
+	FRotator RespawnRotation;
+	FTimerHandle PlayerRespawnTimerHandle;
+
 	// Grenade system
 	UPROPERTY(EditAnywhere, Category = "Grenades")
 	TSubclassOf<AActor> FragGrenadeClass;
@@ -644,6 +662,9 @@ private:
 	void UpdateSpreadBloom(float DeltaTime);
 	float CalculateCurrentSpreadDegreesForCrosshair() const;
 	void UpdateCrosshairVisual(float DeltaTime);
+
+	void Die();
+	void RespawnPlayer();
 
 	void InitializeWeaponInventory();
 

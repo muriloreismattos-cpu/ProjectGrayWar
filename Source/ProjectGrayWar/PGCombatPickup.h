@@ -40,6 +40,12 @@ protected:
 	int32 FragGrenadeAmount;
 
 	UPROPERTY(EditAnywhere, Category = "Pickup")
+	float HealthAmount;
+
+	UPROPERTY(EditAnywhere, Category = "Pickup")
+	float ArmorAmount;
+
+	UPROPERTY(EditAnywhere, Category = "Pickup")
 	bool bRespawnAfterPickup;
 
 	UPROPERTY(EditAnywhere, Category = "Pickup")

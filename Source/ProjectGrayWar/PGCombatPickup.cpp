@@ -13,6 +13,8 @@ APGCombatPickup::APGCombatPickup()
 
 	ReserveAmmoAmount = 60;
 	FragGrenadeAmount = 1;
+	HealthAmount = 35.0f;
+	ArmorAmount = 25.0f;
 	bRespawnAfterPickup = true;
 	RespawnDelay = 8.0f;
 	PickupVisualScale = 0.35f;
@@ -88,6 +90,16 @@ void APGCombatPickup::NotifyActorBeginOverlap(AActor* OtherActor)
 		bPickedSomething |= Character->AddFragGrenades(FragGrenadeAmount);
 	}
 
+	if (HealthAmount > 0.0f)
+	{
+		bPickedSomething |= Character->AddHealth(HealthAmount);
+	}
+
+	if (ArmorAmount > 0.0f)
+	{
+		bPickedSomething |= Character->AddArmor(ArmorAmount);
+	}
+
 	if (bPickedSomething)
 	{
 		HandlePickedUp();
@@ -101,9 +113,11 @@ void APGCombatPickup::HandlePickedUp()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Combat pickup collected | Ammo: +%d | Frags: +%d"),
+		TEXT("Combat pickup collected | Ammo: +%d | Frags: +%d | Health: +%.0f | Armor: +%.0f"),
 		ReserveAmmoAmount,
-		FragGrenadeAmount
+		FragGrenadeAmount,
+		HealthAmount,
+		ArmorAmount
 	);
 
 	if (bRespawnAfterPickup && GetWorld())
@@ -157,24 +171,32 @@ void APGCombatPickup::UpdatePickupText()
 		return;
 	}
 
-	FString Label;
+	TArray<FString> Lines;
 
-	if (ReserveAmmoAmount > 0 && FragGrenadeAmount > 0)
+	if (ReserveAmmoAmount > 0)
 	{
-		Label = FString::Printf(TEXT("AMMO +%d\nFRAG +%d"), ReserveAmmoAmount, FragGrenadeAmount);
-	}
-	else if (ReserveAmmoAmount > 0)
-	{
-		Label = FString::Printf(TEXT("AMMO +%d"), ReserveAmmoAmount);
-	}
-	else if (FragGrenadeAmount > 0)
-	{
-		Label = FString::Printf(TEXT("FRAG +%d"), FragGrenadeAmount);
-	}
-	else
-	{
-		Label = TEXT("PICKUP");
+		Lines.Add(FString::Printf(TEXT("AMMO +%d"), ReserveAmmoAmount));
 	}
 
-	PickupText->SetText(FText::FromString(Label));
+	if (FragGrenadeAmount > 0)
+	{
+		Lines.Add(FString::Printf(TEXT("FRAG +%d"), FragGrenadeAmount));
+	}
+
+	if (HealthAmount > 0.0f)
+	{
+		Lines.Add(FString::Printf(TEXT("HP +%.0f"), HealthAmount));
+	}
+
+	if (ArmorAmount > 0.0f)
+	{
+		Lines.Add(FString::Printf(TEXT("ARM +%.0f"), ArmorAmount));
+	}
+
+	if (Lines.Num() <= 0)
+	{
+		Lines.Add(TEXT("PICKUP"));
+	}
+
+	PickupText->SetText(FText::FromString(FString::Join(Lines, TEXT("\n"))));
 }
