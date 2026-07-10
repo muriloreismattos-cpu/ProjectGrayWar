@@ -55,6 +55,9 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.ReloadDuration = 2.2f;
 
 	CurrentWeaponConfig.Damage = 34.0f;
+	CurrentWeaponConfig.MinimumDamage = 18.0f;
+	CurrentWeaponConfig.DamageFalloffStart = 1800.0f;
+	CurrentWeaponConfig.DamageFalloffEnd = 6500.0f;
 	CurrentWeaponConfig.HeadshotMultiplier = 2.0f;
 
 	// Quanto maior o número, mais o tiro espalha.
@@ -1182,7 +1185,8 @@ void APGCharacter::Fire()
 
 			if (Cast<APGTargetDummy>(HitActor))
 			{
-				float FinalDamage = WeaponDamage;
+				const float HitDistance = FVector::Dist(TraceStart, HitResult.ImpactPoint);
+				float FinalDamage = CalculateWeaponDamageByDistance(HitDistance);
 
 				const FString HitBoneString = HitResult.BoneName.ToString();
 				const bool bHeadshot = HitBoneString.Contains(TEXT("head"), ESearchCase::IgnoreCase);
@@ -1197,8 +1201,9 @@ void APGCharacter::Fire()
 					UE_LOG(
 						LogTemp,
 						Warning,
-						TEXT("Damage: %.1f | Bone: %s | Headshot: %s"),
+						TEXT("Damage: %.1f | Distance: %.0f | Bone: %s | Headshot: %s"),
 						FinalDamage,
+						HitDistance,
 						*HitBoneString,
 						bHeadshot ? TEXT("true") : TEXT("false")
 					);
@@ -1234,6 +1239,30 @@ void APGCharacter::Fire()
 
 	ApplyRecoil();
 	ApplyWeaponVisualRecoil();
+}
+
+float APGCharacter::CalculateWeaponDamageByDistance(float Distance) const
+{
+	const float SafeFalloffStart = FMath::Max(0.0f, DamageFalloffStart);
+	const float SafeFalloffEnd = FMath::Max(SafeFalloffStart + 1.0f, DamageFalloffEnd);
+
+	if (Distance <= SafeFalloffStart)
+	{
+		return WeaponDamage;
+	}
+
+	if (Distance >= SafeFalloffEnd)
+	{
+		return MinimumWeaponDamage;
+	}
+
+	const float Alpha = FMath::Clamp(
+		(Distance - SafeFalloffStart) / (SafeFalloffEnd - SafeFalloffStart),
+		0.0f,
+		1.0f
+	);
+
+	return FMath::Lerp(WeaponDamage, MinimumWeaponDamage, Alpha);
 }
 
 void APGCharacter::UpdateSpreadBloom(float DeltaTime)
@@ -1343,6 +1372,9 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.ReloadDuration = 2.2f;
 
 	MP7Config.Damage = 34.0f;
+	MP7Config.MinimumDamage = 18.0f;
+	MP7Config.DamageFalloffStart = 1800.0f;
+	MP7Config.DamageFalloffEnd = 6500.0f;
 	MP7Config.HeadshotMultiplier = 2.0f;
 
 	MP7Config.HipFireSpreadDegrees = 2.0f;
@@ -1383,6 +1415,9 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.ReloadDuration = 2.45f;
 
 	RifleConfig.Damage = 42.0f;
+	RifleConfig.MinimumDamage = 28.0f;
+	RifleConfig.DamageFalloffStart = 3200.0f;
+	RifleConfig.DamageFalloffEnd = 9000.0f;
 	RifleConfig.HeadshotMultiplier = 2.0f;
 
 	RifleConfig.HipFireSpreadDegrees = 1.35f;
@@ -1647,6 +1682,9 @@ void APGCharacter::ApplyWeaponConfig()
 	ReloadDuration = FMath::Max(0.01f, CurrentWeaponConfig.ReloadDuration);
 
 	WeaponDamage = FMath::Max(0.0f, CurrentWeaponConfig.Damage);
+	MinimumWeaponDamage = FMath::Clamp(CurrentWeaponConfig.MinimumDamage, 0.0f, WeaponDamage);
+	DamageFalloffStart = FMath::Max(0.0f, CurrentWeaponConfig.DamageFalloffStart);
+	DamageFalloffEnd = FMath::Max(DamageFalloffStart + 1.0f, CurrentWeaponConfig.DamageFalloffEnd);
 	HeadshotMultiplier = FMath::Max(1.0f, CurrentWeaponConfig.HeadshotMultiplier);
 
 	HipFireSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.HipFireSpreadDegrees);
@@ -1685,10 +1723,11 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
+		MinimumWeaponDamage,
 		FireRate,
 		MaxAmmoInMagazine,
 		ReserveAmmo,

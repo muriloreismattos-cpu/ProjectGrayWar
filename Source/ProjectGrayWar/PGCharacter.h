@@ -45,6 +45,15 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float Damage = 34.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Damage Falloff")
+	float MinimumDamage = 20.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Damage Falloff")
+	float DamageFalloffStart = 2500.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Damage Falloff")
+	float DamageFalloffEnd = 7500.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float HeadshotMultiplier = 2.0f;
 
@@ -283,6 +292,9 @@ private:
 
 	// Damage runtime values
 	float WeaponDamage;
+	float MinimumWeaponDamage;
+	float DamageFalloffStart;
+	float DamageFalloffEnd;
 	float HeadshotMultiplier;
 
 	// Ammo / Reload
@@ -419,6 +431,7 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+	float CalculateWeaponDamageByDistance(float Distance) const;
 	void UpdateSpreadBloom(float DeltaTime);
 
 	void InitializeWeaponInventory();
