@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
+#include "Components/DecalComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
@@ -75,8 +76,8 @@ APGCharacter::APGCharacter()
 
 	// Bullet hole decal
 	BulletHoleDecal = nullptr;
-	BulletHoleSize = FVector(8.0f, 8.0f, 8.0f);
-	BulletHoleLifeSpan = 12.0f;
+	BulletHoleSize = FVector(24.0f, 28.0f, 28.0f);
+	BulletHoleLifeSpan = 20.0f;
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BulletHoleDecalObj(
 		TEXT("/Game/Materials/M_BulletHole.M_BulletHole")
@@ -151,7 +152,7 @@ APGCharacter::APGCharacter()
 	// X = para frente
 	// Y = direita/esquerda
 	// Z = cima/baixo
-	WeaponMesh->SetRelativeLocation(FVector(28.0f, 24.0f, -14.0f));
+	WeaponMesh->SetRelativeLocation(FVector(28.0f, 24.0f, -25.0f));
 	WeaponMesh->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
 	WeaponMesh->SetRelativeScale3D(FVector(1.1f));
 
@@ -161,13 +162,13 @@ APGCharacter::APGCharacter()
 
 	// Temporary muzzle flash light
 	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlashLight"));
-	MuzzleFlashLight->SetupAttachment(FirstPersonCamera);
+	MuzzleFlashLight->SetupAttachment(WeaponMesh);
 
-	// Posição temporária simulando cano de arma em primeira pessoa
-	// X = para frente
-	// Y = para direita
-	// Z = cima/baixo
-	MuzzleFlashLight->SetRelativeLocation(FVector(115.0f, 28.0f, -4.0f));
+	// Posição temporária do clarão em relação à arma
+	// X = para frente da arma
+	// Y = direita/esquerda da arma
+	// Z = cima/baixo da arma
+	MuzzleFlashLight->SetRelativeLocation(FVector(0.0f, -70.0f, 2.0f));
 
 	// Luz curta para parecer clarão do cano, não luz vindo do corpo
 	MuzzleFlashLight->SetIntensity(4500.0f);
@@ -593,7 +594,7 @@ void APGCharacter::SpawnBulletHole(const FHitResult& HitResult)
 	const FVector DecalLocation = HitResult.ImpactPoint + HitResult.ImpactNormal * 1.0f;
 	const FRotator DecalRotation = HitResult.ImpactNormal.Rotation();
 
-	UGameplayStatics::SpawnDecalAtLocation(
+	UDecalComponent* BulletHole = UGameplayStatics::SpawnDecalAtLocation(
 		GetWorld(),
 		BulletHoleDecal,
 		BulletHoleSize,
@@ -601,6 +602,12 @@ void APGCharacter::SpawnBulletHole(const FHitResult& HitResult)
 		DecalRotation,
 		BulletHoleLifeSpan
 	);
+
+	if (BulletHole)
+	{
+		// Reduz o desaparecimento do decal quando ele está longe/pequeno na tela
+		BulletHole->SetFadeScreenSize(0.0001f);
+	}
 }
 
 void APGCharacter::ShowMuzzleFlash()
