@@ -89,6 +89,15 @@ struct FPGWeaponConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Feedback")
 	float MuzzleFlashTime = 0.04f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Camera Shake")
+	float FireCameraShakeDuration = 0.06f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Camera Shake")
+	float FireCameraShakeAmount = 0.35f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Camera Shake")
+	float FireCameraShakeFrequency = 55.0f;
 };
 
 UCLASS()
@@ -115,6 +124,8 @@ private:
 	// Camera
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	UCameraComponent* FirstPersonCamera;
+
+	FVector CameraRestLocation;
 
 	// First person weapon mesh
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
@@ -164,6 +175,13 @@ private:
 	float CurrentFireSoundPitch;
 	float CurrentMuzzleFlashIntensity;
 	float CurrentMuzzleFlashRadius;
+
+	// Procedural camera shake runtime values
+	float FireCameraShakeDuration;
+	float FireCameraShakeAmount;
+	float FireCameraShakeFrequency;
+	float CurrentFireCameraShakeTime;
+	float ActiveFireCameraShakeDuration;
 
 	// Enhanced Input
 	UPROPERTY()
@@ -427,4 +445,8 @@ private:
 	// Muzzle flash functions
 	void ShowMuzzleFlash();
 	void HideMuzzleFlash();
+
+	// Camera feedback functions
+	void StartFireCameraShake();
+	void UpdateFireCameraShake(float DeltaTime);
 };

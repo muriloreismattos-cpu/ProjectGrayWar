@@ -77,6 +77,10 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.MuzzleFlashRadius = 75.0f;
 	CurrentWeaponConfig.MuzzleFlashTime = 0.035f;
 
+	CurrentWeaponConfig.FireCameraShakeDuration = 0.055f;
+	CurrentWeaponConfig.FireCameraShakeAmount = 0.28f;
+	CurrentWeaponConfig.FireCameraShakeFrequency = 58.0f;
+
 	FireRange = 10000.0f;
 	ApplyWeaponConfig();
 
@@ -120,6 +124,12 @@ APGCharacter::APGCharacter()
 	CurrentFireSoundPitch = 1.0f;
 	CurrentMuzzleFlashIntensity = 4500.0f;
 	CurrentMuzzleFlashRadius = 90.0f;
+
+	FireCameraShakeDuration = 0.06f;
+	FireCameraShakeAmount = 0.35f;
+	FireCameraShakeFrequency = 55.0f;
+	CurrentFireCameraShakeTime = 0.0f;
+	ActiveFireCameraShakeDuration = FireCameraShakeDuration;
 
 	FireSound = nullptr;
 
@@ -282,7 +292,8 @@ APGCharacter::APGCharacter()
 	// First person camera
 	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
-	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
+	CameraRestLocation = FVector(0.0f, 0.0f, 64.0f);
+	FirstPersonCamera->SetRelativeLocation(CameraRestLocation);
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->SetFieldOfView(NormalFOV);
 
@@ -626,6 +637,8 @@ void APGCharacter::Tick(float DeltaTime)
 		const float NewFOV = FMath::FInterpTo(CurrentFOV, TargetFOV, DeltaTime, FOVInterpSpeed);
 		FirstPersonCamera->SetFieldOfView(NewFOV);
 	}
+
+	UpdateFireCameraShake(DeltaTime);
 
 	// Suaviza o sway da arma baseado no movimento do mouse.
 	WeaponSwayCurrentYaw = FMath::FInterpTo(
@@ -1062,6 +1075,7 @@ void APGCharacter::Fire()
 	UpdateAmmoHUD();
 
 	ShowMuzzleFlash();
+	StartFireCameraShake();
 
 	if (FireSound)
 	{
@@ -1310,6 +1324,10 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.MuzzleFlashRadius = 75.0f;
 	MP7Config.MuzzleFlashTime = 0.035f;
 
+	MP7Config.FireCameraShakeDuration = 0.055f;
+	MP7Config.FireCameraShakeAmount = 0.28f;
+	MP7Config.FireCameraShakeFrequency = 58.0f;
+
 	WeaponInventory.Add(MP7Config);
 
 	FPGWeaponConfig RifleConfig;
@@ -1340,6 +1358,10 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.MuzzleFlashIntensity = 6800.0f;
 	RifleConfig.MuzzleFlashRadius = 105.0f;
 	RifleConfig.MuzzleFlashTime = 0.045f;
+
+	RifleConfig.FireCameraShakeDuration = 0.085f;
+	RifleConfig.FireCameraShakeAmount = 0.70f;
+	RifleConfig.FireCameraShakeFrequency = 44.0f;
 
 	WeaponInventory.Add(RifleConfig);
 
@@ -1457,6 +1479,7 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
+	CurrentFireCameraShakeTime = 0.0f;
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
@@ -1593,6 +1616,10 @@ void APGCharacter::ApplyWeaponConfig()
 	CurrentMuzzleFlashIntensity = FMath::Max(0.0f, CurrentWeaponConfig.MuzzleFlashIntensity);
 	CurrentMuzzleFlashRadius = FMath::Max(1.0f, CurrentWeaponConfig.MuzzleFlashRadius);
 	MuzzleFlashDuration = FMath::Max(0.001f, CurrentWeaponConfig.MuzzleFlashTime);
+
+	FireCameraShakeDuration = FMath::Max(0.0f, CurrentWeaponConfig.FireCameraShakeDuration);
+	FireCameraShakeAmount = FMath::Max(0.0f, CurrentWeaponConfig.FireCameraShakeAmount);
+	FireCameraShakeFrequency = FMath::Max(0.0f, CurrentWeaponConfig.FireCameraShakeFrequency);
 
 	if (MuzzleFlashLight)
 	{
@@ -1958,4 +1985,60 @@ void APGCharacter::HideMuzzleFlash()
 	{
 		MuzzleFlashLight->SetVisibility(false);
 	}
+}
+
+void APGCharacter::StartFireCameraShake()
+{
+	if (FireCameraShakeDuration <= 0.0f || FireCameraShakeAmount <= 0.0f)
+	{
+		return;
+	}
+
+	ActiveFireCameraShakeDuration = FireCameraShakeDuration;
+	CurrentFireCameraShakeTime = FireCameraShakeDuration;
+}
+
+void APGCharacter::UpdateFireCameraShake(float DeltaTime)
+{
+	if (!FirstPersonCamera)
+	{
+		return;
+	}
+
+	if (CurrentFireCameraShakeTime <= 0.0f || ActiveFireCameraShakeDuration <= 0.0f)
+	{
+		const FVector CurrentCameraLocation = FirstPersonCamera->GetRelativeLocation();
+
+		const FVector NewCameraLocation = FMath::VInterpTo(
+			CurrentCameraLocation,
+			CameraRestLocation,
+			DeltaTime,
+			18.0f
+		);
+
+		FirstPersonCamera->SetRelativeLocation(NewCameraLocation);
+		return;
+	}
+
+	CurrentFireCameraShakeTime = FMath::Max(0.0f, CurrentFireCameraShakeTime - DeltaTime);
+
+	const float ShakeElapsed = ActiveFireCameraShakeDuration - CurrentFireCameraShakeTime;
+	const float ShakeFade = FMath::Clamp(
+		CurrentFireCameraShakeTime / ActiveFireCameraShakeDuration,
+		0.0f,
+		1.0f
+	);
+
+	const float ShakePhase = ShakeElapsed * FireCameraShakeFrequency * 6.28318530718f;
+
+	const float ShakeRight = FMath::Sin(ShakePhase) * FireCameraShakeAmount * ShakeFade;
+	const float ShakeUp = FMath::Sin(ShakePhase * 1.37f) * FireCameraShakeAmount * 0.65f * ShakeFade;
+
+	const FVector ShakeLocationOffset(
+		0.0f,
+		ShakeRight,
+		ShakeUp
+	);
+
+	FirstPersonCamera->SetRelativeLocation(CameraRestLocation + ShakeLocationOffset);
 }
