@@ -442,6 +442,8 @@ private:
 	void EquipPreviousWeapon();
 	void EquipWeaponSlot(int32 SlotIndex);
 
+	void ToggleFireMode();
+
 	void EquipMP7();
 	void EquipRifleTest();
 	void EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig);

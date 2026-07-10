@@ -884,6 +884,10 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	// Mouse wheel weapon switching.
 	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &APGCharacter::EquipPreviousWeapon);
 	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &APGCharacter::EquipNextWeapon);
+
+	// Fire mode toggle.
+	// B = alterna entre AUTO e SEMI na arma atual.
+	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &APGCharacter::ToggleFireMode);
 }
 
 void APGCharacter::Move(const FInputActionValue& Value)
@@ -1519,6 +1523,34 @@ void APGCharacter::EquipWeaponSlot(int32 SlotIndex)
 
 	CurrentWeaponSlotIndex = SlotIndex;
 	EquipWeaponConfig(WeaponInventory[SlotIndex]);
+}
+
+void APGCharacter::ToggleFireMode()
+{
+	if (bIsSwitchingWeapon || bIsReloading)
+	{
+		return;
+	}
+
+	CurrentWeaponConfig.bAutomaticFire = !CurrentWeaponConfig.bAutomaticFire;
+	bCurrentWeaponAutomaticFire = CurrentWeaponConfig.bAutomaticFire;
+
+	if (WeaponInventory.IsValidIndex(CurrentWeaponSlotIndex))
+	{
+		WeaponInventory[CurrentWeaponSlotIndex].bAutomaticFire = CurrentWeaponConfig.bAutomaticFire;
+	}
+
+	bIsFiring = false;
+
+	UpdateAmmoHUD();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Fire mode changed: %s | %s"),
+		*CurrentWeaponConfig.WeaponName,
+		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI")
+	);
 }
 
 void APGCharacter::EquipMP7()
