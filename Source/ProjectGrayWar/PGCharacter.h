@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
 #include "TimerManager.h"
+#include "Containers/Map.h"
 
 #include "PGCharacter.generated.h"
 
@@ -51,6 +52,27 @@ struct FPGWeaponConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float SprintSpreadDegrees = 5.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
+	float CameraRecoilPitch = 0.45f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
+	float CameraRecoilYawMin = -0.15f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
+	float CameraRecoilYawMax = 0.15f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
+	float VisualKickBack = -4.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
+	float VisualKickUp = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
+	float VisualPitchKick = -2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
+	float VisualYawKick = 0.7f;
 };
 
 UCLASS()
@@ -165,6 +187,11 @@ private:
 	// Current weapon config - MP7 for now
 	UPROPERTY(EditAnywhere, Category = "Weapon Config")
 	FPGWeaponConfig CurrentWeaponConfig;
+
+	// Keeps ammo state per weapon when switching.
+	// Example: spend MP7 ammo, switch to Rifle, then switch back to MP7 without resetting ammo.
+	TMap<FString, int32> SavedMagazineAmmoByWeapon;
+	TMap<FString, int32> SavedReserveAmmoByWeapon;
 
 	// Weapon / Fire runtime values
 	float FireRange;
@@ -315,7 +342,12 @@ private:
 	void TryFire();
 	void Fire();
 
+	void EquipMP7();
+	void EquipRifleTest();
+	void EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig);
 	void ApplyWeaponConfig();
+	void SaveCurrentWeaponAmmo();
+	void RestoreCurrentWeaponAmmoOrInitialize();
 
 	void StartReload();
 	void FinishReload();

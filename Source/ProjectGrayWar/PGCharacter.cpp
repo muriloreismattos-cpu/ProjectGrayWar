@@ -24,6 +24,7 @@
 #include "EnhancedInputComponent.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
+#include "InputCoreTypes.h"
 
 #include "PGTargetDummy.h"
 
@@ -59,6 +60,15 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.HipFireSpreadDegrees = 2.0f;
 	CurrentWeaponConfig.AimSpreadDegrees = 0.05f;
 	CurrentWeaponConfig.SprintSpreadDegrees = 5.0f;
+
+	// Recoil visual e de câmera da MP7
+	CurrentWeaponConfig.CameraRecoilPitch = 0.38f;
+	CurrentWeaponConfig.CameraRecoilYawMin = -0.13f;
+	CurrentWeaponConfig.CameraRecoilYawMax = 0.13f;
+	CurrentWeaponConfig.VisualKickBack = -3.2f;
+	CurrentWeaponConfig.VisualKickUp = 1.6f;
+	CurrentWeaponConfig.VisualPitchKick = -1.6f;
+	CurrentWeaponConfig.VisualYawKick = 0.55f;
 
 	FireRange = 10000.0f;
 	ApplyWeaponConfig();
@@ -803,6 +813,12 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &APGCharacter::StopAim);
 		}
 	}
+
+	// Temporary weapon switching.
+	// Tecla 1 = MP7
+	// Tecla 2 = Rifle de teste
+	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &APGCharacter::EquipMP7);
+	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &APGCharacter::EquipRifleTest);
 }
 
 void APGCharacter::Move(const FInputActionValue& Value)
@@ -1007,6 +1023,7 @@ void APGCharacter::Fire()
 	CurrentAmmoInMagazine--;
 
 	UE_LOG(LogTemp, Warning, TEXT("Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
+	SaveCurrentWeaponAmmo();
 	UpdateAmmoHUD();
 
 	ShowMuzzleFlash();
@@ -1225,6 +1242,143 @@ void APGCharacter::UpdateMagazineVisualReload(float DeltaTime)
 	WeaponMagazine->SetRelativeLocation(TargetMagazineLocation);
 }
 
+void APGCharacter::EquipMP7()
+{
+	FPGWeaponConfig MP7Config;
+
+	MP7Config.WeaponName = TEXT("MP7");
+	MP7Config.FireRate = 10.0f;
+	MP7Config.MagazineSize = 30;
+	MP7Config.InitialReserveAmmo = 90;
+	MP7Config.ReloadDuration = 2.2f;
+
+	MP7Config.Damage = 34.0f;
+	MP7Config.HeadshotMultiplier = 2.0f;
+
+	MP7Config.HipFireSpreadDegrees = 2.0f;
+	MP7Config.AimSpreadDegrees = 0.05f;
+	MP7Config.SprintSpreadDegrees = 5.0f;
+
+	MP7Config.CameraRecoilPitch = 0.38f;
+	MP7Config.CameraRecoilYawMin = -0.13f;
+	MP7Config.CameraRecoilYawMax = 0.13f;
+	MP7Config.VisualKickBack = -3.2f;
+	MP7Config.VisualKickUp = 1.6f;
+	MP7Config.VisualPitchKick = -1.6f;
+	MP7Config.VisualYawKick = 0.55f;
+
+	EquipWeaponConfig(MP7Config);
+}
+
+void APGCharacter::EquipRifleTest()
+{
+	FPGWeaponConfig RifleConfig;
+
+	RifleConfig.WeaponName = TEXT("Rifle Test");
+	RifleConfig.FireRate = 7.0f;
+	RifleConfig.MagazineSize = 25;
+	RifleConfig.InitialReserveAmmo = 75;
+	RifleConfig.ReloadDuration = 2.45f;
+
+	RifleConfig.Damage = 42.0f;
+	RifleConfig.HeadshotMultiplier = 2.0f;
+
+	RifleConfig.HipFireSpreadDegrees = 1.35f;
+	RifleConfig.AimSpreadDegrees = 0.025f;
+	RifleConfig.SprintSpreadDegrees = 4.0f;
+
+	RifleConfig.CameraRecoilPitch = 0.68f;
+	RifleConfig.CameraRecoilYawMin = -0.22f;
+	RifleConfig.CameraRecoilYawMax = 0.22f;
+	RifleConfig.VisualKickBack = -5.4f;
+	RifleConfig.VisualKickUp = 2.8f;
+	RifleConfig.VisualPitchKick = -3.0f;
+	RifleConfig.VisualYawKick = 0.95f;
+
+	EquipWeaponConfig(RifleConfig);
+}
+
+void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
+{
+	// Save current weapon ammo before changing weapon.
+	SaveCurrentWeaponAmmo();
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(ReloadTimerHandle);
+	}
+
+	CurrentWeaponConfig = NewWeaponConfig;
+
+	bIsReloading = false;
+	bIsFiring = false;
+	bIsAiming = false;
+	bIsSprinting = false;
+
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+
+	ApplyWeaponConfig();
+	RestoreCurrentWeaponAmmoOrInitialize();
+
+	LastFireTime = -TimeBetweenShots;
+
+	SetReloadHUDVisible(false);
+	UpdateAmmoHUD();
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Equipped weapon: %s | Ammo: %d / %d"),
+		*CurrentWeaponConfig.WeaponName,
+		CurrentAmmoInMagazine,
+		ReserveAmmo
+	);
+}
+
+
+void APGCharacter::SaveCurrentWeaponAmmo()
+{
+	const FString WeaponKey = CurrentWeaponConfig.WeaponName;
+
+	if (WeaponKey.IsEmpty())
+	{
+		return;
+	}
+
+	SavedMagazineAmmoByWeapon.FindOrAdd(WeaponKey) = CurrentAmmoInMagazine;
+	SavedReserveAmmoByWeapon.FindOrAdd(WeaponKey) = ReserveAmmo;
+}
+
+void APGCharacter::RestoreCurrentWeaponAmmoOrInitialize()
+{
+	const FString WeaponKey = CurrentWeaponConfig.WeaponName;
+
+	if (WeaponKey.IsEmpty())
+	{
+		CurrentAmmoInMagazine = MaxAmmoInMagazine;
+		ReserveAmmo = FMath::Max(0, CurrentWeaponConfig.InitialReserveAmmo);
+		return;
+	}
+
+	const int32* SavedMagazineAmmo = SavedMagazineAmmoByWeapon.Find(WeaponKey);
+	const int32* SavedReserveAmmo = SavedReserveAmmoByWeapon.Find(WeaponKey);
+
+	if (SavedMagazineAmmo && SavedReserveAmmo)
+	{
+		CurrentAmmoInMagazine = FMath::Clamp(*SavedMagazineAmmo, 0, MaxAmmoInMagazine);
+		ReserveAmmo = FMath::Max(0, *SavedReserveAmmo);
+		return;
+	}
+
+	CurrentAmmoInMagazine = MaxAmmoInMagazine;
+	ReserveAmmo = FMath::Max(0, CurrentWeaponConfig.InitialReserveAmmo);
+
+	SavedMagazineAmmoByWeapon.Add(WeaponKey, CurrentAmmoInMagazine);
+	SavedReserveAmmoByWeapon.Add(WeaponKey, ReserveAmmo);
+}
+
 void APGCharacter::ApplyWeaponConfig()
 {
 	FireRate = FMath::Max(0.01f, CurrentWeaponConfig.FireRate);
@@ -1243,15 +1397,25 @@ void APGCharacter::ApplyWeaponConfig()
 	AimSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.AimSpreadDegrees);
 	SprintSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.SprintSpreadDegrees);
 
+	RecoilPitch = FMath::Max(0.0f, CurrentWeaponConfig.CameraRecoilPitch);
+	RecoilYawMin = CurrentWeaponConfig.CameraRecoilYawMin;
+	RecoilYawMax = CurrentWeaponConfig.CameraRecoilYawMax;
+
+	WeaponVisualKickBack = CurrentWeaponConfig.VisualKickBack;
+	WeaponVisualKickUp = CurrentWeaponConfig.VisualKickUp;
+	WeaponVisualPitchKick = CurrentWeaponConfig.VisualPitchKick;
+	WeaponVisualYawKick = FMath::Max(0.0f, CurrentWeaponConfig.VisualYawKick);
+
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d"),
+		TEXT("Weapon config applied: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		WeaponDamage,
 		FireRate,
 		MaxAmmoInMagazine,
-		ReserveAmmo
+		ReserveAmmo,
+		RecoilPitch
 	);
 }
 
@@ -1313,6 +1477,8 @@ void APGCharacter::FinishReload()
 	bIsReloading = false;
 
 	UE_LOG(LogTemp, Warning, TEXT("Reload complete. Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
+
+	SaveCurrentWeaponAmmo();
 
 	SetReloadHUDVisible(false);
 	UpdateAmmoHUD();
