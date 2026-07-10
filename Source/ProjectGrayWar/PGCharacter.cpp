@@ -106,6 +106,10 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.VisualPitchKick = -1.6f;
 	CurrentWeaponConfig.VisualYawKick = 0.55f;
 
+	CurrentWeaponConfig.RecoilRecoveryPercent = 0.50f;
+	CurrentWeaponConfig.RecoilRecoveryDelay = 0.055f;
+	CurrentWeaponConfig.RecoilRecoverySpeed = 7.5f;
+
 	// Feedback da MP7
 	CurrentWeaponConfig.FireSoundVolume = 0.34f;
 	CurrentWeaponConfig.FireSoundPitch = 1.08f;
@@ -248,6 +252,14 @@ APGCharacter::APGCharacter()
 	RecoilPitch = 0.45f;
 	RecoilYawMin = -0.15f;
 	RecoilYawMax = 0.15f;
+
+	// Camera recoil recovery tuning
+	RecoilRecoveryPercent = 0.55f;
+	RecoilRecoveryDelay = 0.065f;
+	RecoilRecoverySpeed = 8.0f;
+	PendingRecoilRecoveryPitch = 0.0f;
+	PendingRecoilRecoveryYaw = 0.0f;
+	LastRecoilTime = -999.0f;
 
 	// Weapon visual recoil tuning
 	WeaponRestLocation = FVector(28.0f, 24.0f, -25.0f);
@@ -702,6 +714,7 @@ void APGCharacter::Tick(float DeltaTime)
 	}
 
 	UpdateFireCameraShake(DeltaTime);
+	UpdateRecoilRecovery(DeltaTime);
 	UpdateSpreadBloom(DeltaTime);
 	UpdateCrosshairVisual(DeltaTime);
 
@@ -936,6 +949,10 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	// Fire mode toggle.
 	// B = alterna entre AUTO e SEMI na arma atual.
 	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &APGCharacter::ToggleFireMode);
+
+	// Training stats reset.
+	// P = zera estatísticas de treino no HUD.
+	PlayerInputComponent->BindKey(EKeys::P, IE_Pressed, this, &APGCharacter::ResetCombatStats);
 }
 
 void APGCharacter::Move(const FInputActionValue& Value)
@@ -1425,6 +1442,19 @@ void APGCharacter::Fire()
 	ApplyWeaponVisualRecoil();
 }
 
+void APGCharacter::ResetCombatStats()
+{
+	ShotsFired = 0;
+	ShotsHit = 0;
+	HeadshotHits = 0;
+	Kills = 0;
+	TotalDamageDealt = 0.0f;
+
+	UpdateAmmoHUD();
+
+	UE_LOG(LogTemp, Warning, TEXT("Combat stats reset"));
+}
+
 float APGCharacter::CalculateWeaponDamageByDistance(float Distance) const
 {
 	const float SafeFalloffStart = FMath::Max(0.0f, DamageFalloffStart);
@@ -1678,6 +1708,10 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.VisualPitchKick = -1.6f;
 	MP7Config.VisualYawKick = 0.55f;
 
+	MP7Config.RecoilRecoveryPercent = 0.50f;
+	MP7Config.RecoilRecoveryDelay = 0.055f;
+	MP7Config.RecoilRecoverySpeed = 7.5f;
+
 	MP7Config.FireSoundVolume = 0.34f;
 	MP7Config.FireSoundPitch = 1.08f;
 	MP7Config.MuzzleFlashIntensity = 4200.0f;
@@ -1740,6 +1774,10 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.VisualKickUp = 2.8f;
 	RifleConfig.VisualPitchKick = -3.0f;
 	RifleConfig.VisualYawKick = 0.95f;
+
+	RifleConfig.RecoilRecoveryPercent = 0.62f;
+	RifleConfig.RecoilRecoveryDelay = 0.085f;
+	RifleConfig.RecoilRecoverySpeed = 6.2f;
 
 	RifleConfig.FireSoundVolume = 0.48f;
 	RifleConfig.FireSoundPitch = 0.88f;
@@ -1900,6 +1938,8 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 	bIsAiming = false;
 	bIsSprinting = false;
 	CurrentFireCameraShakeTime = 0.0f;
+	PendingRecoilRecoveryPitch = 0.0f;
+	PendingRecoilRecoveryYaw = 0.0f;
 	CurrentSpreadBloomDegrees = 0.0f;
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
@@ -1945,6 +1985,8 @@ void APGCharacter::FinishWeaponSwitch()
 	bIsAiming = false;
 	bIsSprinting = false;
 	CurrentSpreadBloomDegrees = 0.0f;
+	PendingRecoilRecoveryPitch = 0.0f;
+	PendingRecoilRecoveryYaw = 0.0f;
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
@@ -2055,6 +2097,10 @@ void APGCharacter::ApplyWeaponConfig()
 	RecoilYawMin = CurrentWeaponConfig.CameraRecoilYawMin;
 	RecoilYawMax = CurrentWeaponConfig.CameraRecoilYawMax;
 
+	RecoilRecoveryPercent = FMath::Clamp(CurrentWeaponConfig.RecoilRecoveryPercent, 0.0f, 1.0f);
+	RecoilRecoveryDelay = FMath::Max(0.0f, CurrentWeaponConfig.RecoilRecoveryDelay);
+	RecoilRecoverySpeed = FMath::Max(0.0f, CurrentWeaponConfig.RecoilRecoverySpeed);
+
 	WeaponVisualKickBack = CurrentWeaponConfig.VisualKickBack;
 	WeaponVisualKickUp = CurrentWeaponConfig.VisualKickUp;
 	WeaponVisualPitchKick = CurrentWeaponConfig.VisualPitchKick;
@@ -2079,7 +2125,7 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Speeds W/S/A/R: %.0f/%.0f/%.0f/%.0f | SprintOut: %.2f | Switch: %.2f | Reload: %.2f/%.2f | RecoilPitch: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Speeds W/S/A/R: %.0f/%.0f/%.0f/%.0f | SprintOut: %.2f | Switch: %.2f | Reload: %.2f/%.2f | RecoilPitch: %.2f | RecoilRecovery: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
@@ -2096,6 +2142,7 @@ void APGCharacter::ApplyWeaponConfig()
 		TacticalReloadDuration,
 		EmptyReloadDuration,
 		RecoilPitch,
+		RecoilRecoveryPercent,
 		MoveSpreadPenaltyDegrees,
 		MaxSpreadBloomDegrees,
 		CurrentFireSoundPitch
@@ -2186,10 +2233,19 @@ void APGCharacter::ApplyRecoil()
 {
 	const float RecoilMultiplier = bIsAiming ? 0.33f : 1.0f;
 
-	AddControllerPitchInput(-RecoilPitch * RecoilMultiplier);
+	const float AppliedPitchRecoil = RecoilPitch * RecoilMultiplier;
+	const float AppliedYawRecoil = FMath::FRandRange(RecoilYawMin, RecoilYawMax) * RecoilMultiplier;
 
-	const float RandomYaw = FMath::FRandRange(RecoilYawMin, RecoilYawMax) * RecoilMultiplier;
-	AddControllerYawInput(RandomYaw);
+	AddControllerPitchInput(-AppliedPitchRecoil);
+	AddControllerYawInput(AppliedYawRecoil);
+
+	PendingRecoilRecoveryPitch += AppliedPitchRecoil * RecoilRecoveryPercent;
+	PendingRecoilRecoveryYaw += -AppliedYawRecoil * RecoilRecoveryPercent;
+
+	if (GetWorld())
+	{
+		LastRecoilTime = GetWorld()->GetTimeSeconds();
+	}
 }
 
 void APGCharacter::ApplyWeaponVisualRecoil()
@@ -2517,6 +2573,62 @@ void APGCharacter::StartFireCameraShake()
 
 	ActiveFireCameraShakeDuration = FireCameraShakeDuration;
 	CurrentFireCameraShakeTime = FireCameraShakeDuration;
+}
+
+void APGCharacter::UpdateRecoilRecovery(float DeltaTime)
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	if (bIsReloading || bIsSwitchingWeapon)
+	{
+		PendingRecoilRecoveryPitch = 0.0f;
+		PendingRecoilRecoveryYaw = 0.0f;
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+
+	if (CurrentTime - LastRecoilTime < RecoilRecoveryDelay)
+	{
+		return;
+	}
+
+	if (FMath::IsNearlyZero(PendingRecoilRecoveryPitch, 0.001f) &&
+		FMath::IsNearlyZero(PendingRecoilRecoveryYaw, 0.001f))
+	{
+		PendingRecoilRecoveryPitch = 0.0f;
+		PendingRecoilRecoveryYaw = 0.0f;
+		return;
+	}
+
+	const float MaxRecoveryThisFrame = RecoilRecoverySpeed * DeltaTime;
+
+	const float PitchRecovery = FMath::Clamp(
+		PendingRecoilRecoveryPitch,
+		-MaxRecoveryThisFrame,
+		MaxRecoveryThisFrame
+	);
+
+	const float YawRecovery = FMath::Clamp(
+		PendingRecoilRecoveryYaw,
+		-MaxRecoveryThisFrame,
+		MaxRecoveryThisFrame
+	);
+
+	if (!FMath::IsNearlyZero(PitchRecovery, 0.0001f))
+	{
+		AddControllerPitchInput(PitchRecovery);
+		PendingRecoilRecoveryPitch -= PitchRecovery;
+	}
+
+	if (!FMath::IsNearlyZero(YawRecovery, 0.0001f))
+	{
+		AddControllerYawInput(YawRecovery);
+		PendingRecoilRecoveryYaw -= YawRecovery;
+	}
 }
 
 void APGCharacter::UpdateFireCameraShake(float DeltaTime)

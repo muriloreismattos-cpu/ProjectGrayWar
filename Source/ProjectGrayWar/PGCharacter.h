@@ -144,6 +144,15 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
 	float VisualYawKick = 0.7f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil Recovery")
+	float RecoilRecoveryPercent = 0.55f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil Recovery")
+	float RecoilRecoveryDelay = 0.065f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil Recovery")
+	float RecoilRecoverySpeed = 8.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Feedback")
 	float FireSoundVolume = 0.35f;
 
@@ -405,6 +414,14 @@ private:
 	float RecoilYawMin;
 	float RecoilYawMax;
 
+	// Camera recoil recovery tuning
+	float RecoilRecoveryPercent;
+	float RecoilRecoveryDelay;
+	float RecoilRecoverySpeed;
+	float PendingRecoilRecoveryPitch;
+	float PendingRecoilRecoveryYaw;
+	float LastRecoilTime;
+
 	// Weapon visual recoil tuning
 	FVector WeaponRestLocation;
 	FRotator WeaponRestRotation;
@@ -511,6 +528,7 @@ private:
 	void TryFire();
 	void Fire();
 	void FireAfterSprintOutDelay();
+	void ResetCombatStats();
 	float CalculateWeaponDamageByDistance(float Distance) const;
 	void UpdateSpreadBloom(float DeltaTime);
 	float CalculateCurrentSpreadDegreesForCrosshair() const;
@@ -566,4 +584,5 @@ private:
 	// Camera feedback functions
 	void StartFireCameraShake();
 	void UpdateFireCameraShake(float DeltaTime);
+	void UpdateRecoilRecovery(float DeltaTime);
 };
