@@ -83,6 +83,9 @@ private:
 	float LastFireTime;
 	bool bIsFiring;
 
+	// Debug
+	bool bShowDebugFire;
+
 	// Weapon audio
 	UPROPERTY()
 	USoundBase* FireSound;

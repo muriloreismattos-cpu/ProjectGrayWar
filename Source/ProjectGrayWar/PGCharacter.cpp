@@ -42,6 +42,11 @@ APGCharacter::APGCharacter()
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
 
+	// Debug do tiro
+	// false = jogo limpo, sem linhas/pontos de debug
+	// true = mostra line trace e ponto de impacto
+	bShowDebugFire = false;
+
 	// Muzzle flash tuning
 	MuzzleFlashDuration = 0.04f;
 
@@ -400,35 +405,44 @@ void APGCharacter::Fire()
 		QueryParams
 	);
 
-	const FVector DebugEnd = bHit ? HitResult.ImpactPoint : TraceEnd;
+	if (bShowDebugFire)
+	{
+		const FVector DebugEnd = bHit ? HitResult.ImpactPoint : TraceEnd;
 
-	DrawDebugLine(
-		GetWorld(),
-		TraceStart,
-		DebugEnd,
-		bHit ? FColor::Green : FColor::Red,
-		false,
-		0.15f,
-		0,
-		1.5f
-	);
+		DrawDebugLine(
+			GetWorld(),
+			TraceStart,
+			DebugEnd,
+			bHit ? FColor::Green : FColor::Red,
+			false,
+			0.15f,
+			0,
+			1.5f
+		);
+
+		if (bHit)
+		{
+			DrawDebugPoint(
+				GetWorld(),
+				HitResult.ImpactPoint,
+				8.0f,
+				FColor::Yellow,
+				false,
+				0.15f
+			);
+		}
+	}
 
 	if (bHit)
 	{
-		DrawDebugPoint(
-			GetWorld(),
-			HitResult.ImpactPoint,
-			8.0f,
-			FColor::Yellow,
-			false,
-			0.15f
-		);
-
 		SpawnBulletHole(HitResult);
 
 		if (AActor* HitActor = HitResult.GetActor())
 		{
-			UE_LOG(LogTemp, Warning, TEXT("Hit: %s"), *HitActor->GetName());
+			if (bShowDebugFire)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Hit: %s"), *HitActor->GetName());
+			}
 
 			if (Cast<APGTargetDummy>(HitActor))
 			{
@@ -449,7 +463,10 @@ void APGCharacter::Fire()
 	}
 	else
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Shot missed"));
+		if (bShowDebugFire)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Shot missed"));
+		}
 	}
 
 	ApplyRecoil();
