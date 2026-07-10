@@ -166,9 +166,17 @@ APGCharacter::APGCharacter()
 	WeaponAimLocation = FVector(33.0f, 0.0f, -33.0f);
 	WeaponAimRotation = FRotator(0.0f, 90.0f, 0.0f);
 
+	// Posição visual da arma durante sprint/corrida
+	// X = frente/trás
+	// Y = esquerda/direita
+	// Z = cima/baixo
+	WeaponSprintLocation = FVector(22.0f, 32.0f, -34.0f);
+	WeaponSprintRotation = FRotator(-10.0f, 105.0f, 10.0f);
+
 	WeaponVisualReturnSpeed = 18.0f;
 	WeaponReloadInterpSpeed = 8.0f;
 	WeaponAimInterpSpeed = 14.0f;
+	WeaponSprintInterpSpeed = 10.0f;
 	WeaponVisualKickBack = -4.0f;
 	WeaponVisualKickUp = 2.0f;
 	WeaponVisualPitchKick = -2.0f;
@@ -628,9 +636,22 @@ void APGCharacter::Tick(float DeltaTime)
 		else
 		{
 			const bool bUseADS = bIsAiming;
+			const bool bUseSprintPose = bIsSprinting && !bUseADS;
 
-			FVector BaseWeaponLocation = bUseADS ? WeaponAimLocation : WeaponRestLocation;
-			FRotator BaseWeaponRotation = bUseADS ? WeaponAimRotation : WeaponRestRotation;
+			FVector BaseWeaponLocation = WeaponRestLocation;
+			FRotator BaseWeaponRotation = WeaponRestRotation;
+
+			if (bUseADS)
+			{
+				BaseWeaponLocation = WeaponAimLocation;
+				BaseWeaponRotation = WeaponAimRotation;
+			}
+			else if (bUseSprintPose)
+			{
+				BaseWeaponLocation = WeaponSprintLocation;
+				BaseWeaponRotation = WeaponSprintRotation;
+				CurrentInterpSpeed = WeaponSprintInterpSpeed;
+			}
 
 			FVector BobLocationOffset = FVector::ZeroVector;
 			FRotator BobRotationOffset = FRotator::ZeroRotator;
@@ -694,6 +715,10 @@ void APGCharacter::Tick(float DeltaTime)
 			if (bUseADS)
 			{
 				CurrentInterpSpeed = WeaponAimInterpSpeed;
+			}
+			else if (bUseSprintPose)
+			{
+				CurrentInterpSpeed = WeaponSprintInterpSpeed;
 			}
 		}
 
@@ -1242,10 +1267,22 @@ void APGCharacter::ApplyWeaponVisualRecoil()
 	}
 
 	const bool bUseADS = bIsAiming;
+	const bool bUseSprintPose = bIsSprinting && !bUseADS;
 	const float VisualRecoilMultiplier = bUseADS ? 0.25f : 1.0f;
 
-	const FVector BaseLocation = bUseADS ? WeaponAimLocation : WeaponRestLocation;
-	const FRotator BaseRotation = bUseADS ? WeaponAimRotation : WeaponRestRotation;
+	FVector BaseLocation = WeaponRestLocation;
+	FRotator BaseRotation = WeaponRestRotation;
+
+	if (bUseADS)
+	{
+		BaseLocation = WeaponAimLocation;
+		BaseRotation = WeaponAimRotation;
+	}
+	else if (bUseSprintPose)
+	{
+		BaseLocation = WeaponSprintLocation;
+		BaseRotation = WeaponSprintRotation;
+	}
 
 	const FVector RecoilLocation = BaseLocation + FVector(
 		WeaponVisualKickBack * VisualRecoilMultiplier,

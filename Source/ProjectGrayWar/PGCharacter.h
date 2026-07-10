@@ -183,12 +183,18 @@ private:
 
 	FVector WeaponReloadLocation;
 	FRotator WeaponReloadRotation;
+
 	FVector WeaponAimLocation;
 	FRotator WeaponAimRotation;
+
+	FVector WeaponSprintLocation;
+	FRotator WeaponSprintRotation;
 
 	float WeaponVisualReturnSpeed;
 	float WeaponReloadInterpSpeed;
 	float WeaponAimInterpSpeed;
+	float WeaponSprintInterpSpeed;
+
 	float WeaponVisualKickBack;
 	float WeaponVisualKickUp;
 	float WeaponVisualPitchKick;
