@@ -1497,6 +1497,65 @@ void APGCharacter::UpdateSlide(float DeltaTime)
 	AddMovementInput(SlideDirection, 1.0f, true);
 }
 
+bool APGCharacter::AddReserveAmmoToCurrentWeapon(int32 Amount)
+{
+	if (Amount <= 0)
+	{
+		return false;
+	}
+
+	ReserveAmmo += Amount;
+
+	SaveCurrentWeaponAmmo();
+	UpdateAmmoHUD();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Picked reserve ammo for %s: +%d | Reserve: %d"),
+		*CurrentWeaponConfig.WeaponName,
+		Amount,
+		ReserveAmmo
+	);
+
+	return true;
+}
+
+bool APGCharacter::AddFragGrenades(int32 Amount)
+{
+	if (Amount <= 0)
+	{
+		return false;
+	}
+
+	if (FragGrenadeCount >= MaxFragGrenadeCount)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Frag grenades already full"));
+		return false;
+	}
+
+	const int32 OldCount = FragGrenadeCount;
+	FragGrenadeCount = FMath::Clamp(FragGrenadeCount + Amount, 0, MaxFragGrenadeCount);
+
+	const bool bChanged = FragGrenadeCount != OldCount;
+
+	if (bChanged)
+	{
+		UpdateAmmoHUD();
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Picked frag grenades: +%d | Frags: %d/%d"),
+			FragGrenadeCount - OldCount,
+			FragGrenadeCount,
+			MaxFragGrenadeCount
+		);
+	}
+
+	return bChanged;
+}
+
 void APGCharacter::ThrowFragGrenade()
 {
 	if (!GetWorld() || !FirstPersonCamera || !FragGrenadeClass)

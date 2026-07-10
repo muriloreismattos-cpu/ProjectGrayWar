@@ -233,6 +233,9 @@ public:
 
 	APGCharacter();
 
+	bool AddReserveAmmoToCurrentWeapon(int32 Amount);
+	bool AddFragGrenades(int32 Amount);
+
 protected:
 
 	virtual void BeginPlay() override;
