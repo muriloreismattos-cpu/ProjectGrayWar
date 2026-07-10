@@ -138,6 +138,14 @@ private:
 	float WeaponVisualPitchKick;
 	float WeaponVisualYawKick;
 
+	// Weapon bob tuning
+	float WeaponBobTime;
+	float WeaponBobWalkSpeed;
+	float WeaponBobSprintSpeed;
+	float WeaponBobWalkAmount;
+	float WeaponBobSprintAmount;
+	float WeaponBobInterpSpeed;
+
 	// Crosshair UI
 	UPROPERTY()
 	TSubclassOf<UUserWidget> CrosshairWidgetClass;

@@ -117,6 +117,14 @@ APGCharacter::APGCharacter()
 	WeaponVisualPitchKick = -2.0f;
 	WeaponVisualYawKick = 0.7f;
 
+	// Weapon bob tuning
+	WeaponBobTime = 0.0f;
+	WeaponBobWalkSpeed = 8.5f;
+	WeaponBobSprintSpeed = 13.5f;
+	WeaponBobWalkAmount = 1.15f;
+	WeaponBobSprintAmount = 2.0f;
+	WeaponBobInterpSpeed = 10.0f;
+
 	// Crosshair UI
 	CrosshairWidget = nullptr;
 	CrosshairWidgetClass = nullptr;
@@ -356,12 +364,65 @@ void APGCharacter::Tick(float DeltaTime)
 		FirstPersonCamera->SetFieldOfView(NewFOV);
 	}
 
-	// Retorno suave da arma para a posição normal depois do tranco visual
+	// Controle visual da arma:
+	// - Reload: usa pose de reload
+	// - Andando/correndo: aplica weapon bob
+	// - Parado: volta para a posição normal
 	if (WeaponMesh)
 	{
-		const FVector TargetWeaponLocation = bIsReloading ? WeaponReloadLocation : WeaponRestLocation;
-		const FRotator TargetWeaponRotation = bIsReloading ? WeaponReloadRotation : WeaponRestRotation;
-		const float CurrentInterpSpeed = bIsReloading ? WeaponReloadInterpSpeed : WeaponVisualReturnSpeed;
+		FVector TargetWeaponLocation = WeaponRestLocation;
+		FRotator TargetWeaponRotation = WeaponRestRotation;
+		float CurrentInterpSpeed = WeaponVisualReturnSpeed;
+
+		if (bIsReloading)
+		{
+			TargetWeaponLocation = WeaponReloadLocation;
+			TargetWeaponRotation = WeaponReloadRotation;
+			CurrentInterpSpeed = WeaponReloadInterpSpeed;
+		}
+		else
+		{
+			const float HorizontalSpeed = GetVelocity().Size2D();
+			const bool bIsMovingOnGround =
+				HorizontalSpeed > 10.0f &&
+				GetCharacterMovement() &&
+				GetCharacterMovement()->IsMovingOnGround();
+
+			if (bIsMovingOnGround)
+			{
+				const bool bCurrentlySprinting = GetCharacterMovement()->MaxWalkSpeed > WalkSpeed + 1.0f;
+
+				const float BobSpeed = bCurrentlySprinting ? WeaponBobSprintSpeed : WeaponBobWalkSpeed;
+				const float BobAmount = bCurrentlySprinting ? WeaponBobSprintAmount : WeaponBobWalkAmount;
+
+				WeaponBobTime += DeltaTime * BobSpeed;
+
+				const float BobSide = FMath::Sin(WeaponBobTime) * BobAmount * 0.35f;
+				const float BobVertical = FMath::Sin(WeaponBobTime * 2.0f) * BobAmount * 0.45f;
+				const float BobForward = FMath::Cos(WeaponBobTime * 2.0f) * BobAmount * 0.18f;
+
+				const FVector BobLocationOffset(
+					BobForward,
+					BobSide,
+					BobVertical
+				);
+
+				const FRotator BobRotationOffset(
+					BobVertical * 0.22f,
+					BobSide * 0.12f,
+					-BobSide * 0.45f
+				);
+
+				TargetWeaponLocation = WeaponRestLocation + BobLocationOffset;
+				TargetWeaponRotation = WeaponRestRotation + BobRotationOffset;
+				CurrentInterpSpeed = WeaponBobInterpSpeed;
+			}
+			else
+			{
+				// Quando para de andar, a arma volta limpa para a posição original.
+				WeaponBobTime = 0.0f;
+			}
+		}
 
 		const FVector NewWeaponLocation = FMath::VInterpTo(
 			WeaponMesh->GetRelativeLocation(),
@@ -698,7 +759,7 @@ void APGCharacter::ApplyRecoil()
 
 void APGCharacter::ApplyWeaponVisualRecoil()
 {
-	if (!WeaponMesh)
+	if (!WeaponMesh || bIsReloading)
 	{
 		return;
 	}
