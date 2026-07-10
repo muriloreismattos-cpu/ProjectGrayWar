@@ -41,6 +41,16 @@ APGCharacter::APGCharacter()
 	SprintOutFireDelay = 0.12f;
 	LastSprintEndTime = -999.0f;
 
+	TargetLeanDirection = 0.0f;
+	CurrentLeanDirection = 0.0f;
+	LeanCameraRollDegrees = 7.5f;
+	LeanCameraSideOffset = 14.0f;
+	LeanWeaponSideOffset = 2.5f;
+	LeanWeaponRollDegrees = -5.0f;
+	LeanInterpSpeed = 10.0f;
+	LeanWalkSpeedMultiplier = 0.82f;
+	LeanSpreadPenaltyDegrees = 0.25f;
+
 	// Look sensitivity tuning
 	LookSensitivity = 1.0f;
 	AimLookSensitivity = 0.55f;
@@ -66,6 +76,14 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.WeaponAimInterpSpeed = 17.0f;
 	CurrentWeaponConfig.WeaponSwitchDuration = 0.34f;
 	CurrentWeaponConfig.WeaponSwitchInterpSpeed = 14.5f;
+
+	CurrentWeaponConfig.LeanCameraRollDegrees = 7.0f;
+	CurrentWeaponConfig.LeanCameraSideOffset = 15.0f;
+	CurrentWeaponConfig.LeanWeaponSideOffset = 2.5f;
+	CurrentWeaponConfig.LeanWeaponRollDegrees = -5.0f;
+	CurrentWeaponConfig.LeanInterpSpeed = 12.5f;
+	CurrentWeaponConfig.LeanWalkSpeedMultiplier = 0.84f;
+	CurrentWeaponConfig.LeanSpreadPenaltyDegrees = 0.22f;
 
 	CurrentWeaponConfig.MagazineSize = 30;
 	CurrentWeaponConfig.InitialReserveAmmo = 90;
@@ -720,6 +738,7 @@ void APGCharacter::Tick(float DeltaTime)
 		FirstPersonCamera->SetFieldOfView(NewFOV);
 	}
 
+	UpdateLean(DeltaTime);
 	UpdateFireCameraShake(DeltaTime);
 	UpdateRecoilRecovery(DeltaTime);
 	UpdateSpreadBloom(DeltaTime);
@@ -867,6 +886,24 @@ void APGCharacter::Tick(float DeltaTime)
 			}
 		}
 
+		if (!bIsSwitchingWeapon && !bIsReloading)
+		{
+			const FVector LeanLocationOffset(
+				0.0f,
+				CurrentLeanDirection * LeanWeaponSideOffset,
+				0.0f
+			);
+
+			const FRotator LeanRotationOffset(
+				0.0f,
+				0.0f,
+				CurrentLeanDirection * LeanWeaponRollDegrees
+			);
+
+			TargetWeaponLocation += LeanLocationOffset;
+			TargetWeaponRotation += LeanRotationOffset;
+		}
+
 		const FVector NewWeaponLocation = FMath::VInterpTo(
 			WeaponMesh->GetRelativeLocation(),
 			TargetWeaponLocation,
@@ -950,6 +987,14 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::LeftControl, IE_Released, this, &APGCharacter::StopCrouchAction);
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &APGCharacter::ToggleCrouchAction);
 
+	// Lean controls.
+	// Q = inclinar para a esquerda.
+	// E = inclinar para a direita.
+	PlayerInputComponent->BindKey(EKeys::Q, IE_Pressed, this, &APGCharacter::StartLeanLeft);
+	PlayerInputComponent->BindKey(EKeys::Q, IE_Released, this, &APGCharacter::StopLeanLeft);
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &APGCharacter::StartLeanRight);
+	PlayerInputComponent->BindKey(EKeys::E, IE_Released, this, &APGCharacter::StopLeanRight);
+
 	// Temporary weapon switching.
 	// Tecla 1 = MP7
 	// Tecla 2 = Rifle de teste
@@ -1017,14 +1062,7 @@ void APGCharacter::StartJump()
 	{
 		UnCrouch();
 
-		if (bIsAiming)
-		{
-			GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
-		}
-		else
-		{
-			GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-		}
+		ApplyCurrentMovementSpeed();
 	}
 
 	Jump();
@@ -1046,14 +1084,7 @@ void APGCharacter::StartCrouchAction()
 
 	Crouch();
 
-	if (bIsAiming)
-	{
-		GetCharacterMovement()->MaxWalkSpeed = FMath::Min(AimWalkSpeed, CrouchWalkSpeed);
-	}
-	else
-	{
-		GetCharacterMovement()->MaxWalkSpeed = CrouchWalkSpeed;
-	}
+	ApplyCurrentMovementSpeed();
 
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
@@ -1068,14 +1099,7 @@ void APGCharacter::StopCrouchAction()
 
 	UnCrouch();
 
-	if (bIsAiming)
-	{
-		GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
-	}
-	else
-	{
-		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-	}
+	ApplyCurrentMovementSpeed();
 
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
@@ -1093,6 +1117,112 @@ void APGCharacter::ToggleCrouchAction()
 	}
 }
 
+void APGCharacter::ApplyCurrentMovementSpeed()
+{
+	if (!GetCharacterMovement())
+	{
+		return;
+	}
+
+	float DesiredSpeed = WalkSpeed;
+
+	if (bIsReloading)
+	{
+		DesiredSpeed = ReloadWalkSpeed;
+	}
+	else if (bIsSprinting)
+	{
+		DesiredSpeed = SprintSpeed;
+	}
+	else if (bIsAiming)
+	{
+		DesiredSpeed = bIsCrouched
+			? FMath::Min(AimWalkSpeed, CrouchWalkSpeed)
+			: AimWalkSpeed;
+	}
+	else if (bIsCrouched)
+	{
+		DesiredSpeed = CrouchWalkSpeed;
+	}
+
+	const bool bIsLeaning = FMath::Abs(TargetLeanDirection) > 0.01f;
+
+	if (bIsLeaning && !bIsSprinting && !bIsReloading)
+	{
+		DesiredSpeed *= LeanWalkSpeedMultiplier;
+	}
+
+	GetCharacterMovement()->MaxWalkSpeed = DesiredSpeed;
+}
+
+void APGCharacter::StartLeanLeft()
+{
+	if (bIsReloading || bIsSwitchingWeapon)
+	{
+		return;
+	}
+
+	if (bIsSprinting)
+	{
+		bIsSprinting = false;
+
+		if (GetWorld())
+		{
+			LastSprintEndTime = GetWorld()->GetTimeSeconds();
+		}
+	}
+
+	TargetLeanDirection = -1.0f;
+
+	ApplyCurrentMovementSpeed();
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+}
+
+void APGCharacter::StopLeanLeft()
+{
+	if (TargetLeanDirection < 0.0f)
+	{
+		TargetLeanDirection = 0.0f;
+	}
+
+	ApplyCurrentMovementSpeed();
+}
+
+void APGCharacter::StartLeanRight()
+{
+	if (bIsReloading || bIsSwitchingWeapon)
+	{
+		return;
+	}
+
+	if (bIsSprinting)
+	{
+		bIsSprinting = false;
+
+		if (GetWorld())
+		{
+			LastSprintEndTime = GetWorld()->GetTimeSeconds();
+		}
+	}
+
+	TargetLeanDirection = 1.0f;
+
+	ApplyCurrentMovementSpeed();
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+}
+
+void APGCharacter::StopLeanRight()
+{
+	if (TargetLeanDirection > 0.0f)
+	{
+		TargetLeanDirection = 0.0f;
+	}
+
+	ApplyCurrentMovementSpeed();
+}
+
 void APGCharacter::StartSprint()
 {
 	if (bIsAiming || bIsReloading || bIsFiring || bIsSwitchingWeapon)
@@ -1105,9 +1235,10 @@ void APGCharacter::StartSprint()
 		UnCrouch();
 	}
 
+	TargetLeanDirection = 0.0f;
 	bIsSprinting = true;
 
-	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
 }
@@ -1123,16 +1254,7 @@ void APGCharacter::StopSprint()
 		LastSprintEndTime = GetWorld()->GetTimeSeconds();
 	}
 
-	if (bIsAiming)
-	{
-		GetCharacterMovement()->MaxWalkSpeed = bIsCrouched
-			? FMath::Min(AimWalkSpeed, CrouchWalkSpeed)
-			: AimWalkSpeed;
-	}
-	else
-	{
-		GetCharacterMovement()->MaxWalkSpeed = bIsCrouched ? CrouchWalkSpeed : WalkSpeed;
-	}
+	ApplyCurrentMovementSpeed();
 
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
@@ -1148,9 +1270,7 @@ void APGCharacter::StartAim()
 	bIsAiming = true;
 	bIsSprinting = false;
 
-	GetCharacterMovement()->MaxWalkSpeed = bIsCrouched
-		? FMath::Min(AimWalkSpeed, CrouchWalkSpeed)
-		: AimWalkSpeed;
+	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
 }
@@ -1159,7 +1279,7 @@ void APGCharacter::StopAim()
 {
 	bIsAiming = false;
 
-	GetCharacterMovement()->MaxWalkSpeed = bIsCrouched ? CrouchWalkSpeed : WalkSpeed;
+	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
 }
@@ -1214,7 +1334,7 @@ void APGCharacter::StartFire()
 			);
 		}
 
-		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+		ApplyCurrentMovementSpeed();
 		UpdateTargetFOV();
 		UpdateCrosshairVisibility();
 		return;
@@ -1385,6 +1505,9 @@ void APGCharacter::Fire()
 	{
 		CurrentSpreadDegrees *= CrouchSpreadMultiplier;
 	}
+
+	const float LeanSpreadMultiplier = bIsAiming ? 0.35f : 1.0f;
+	CurrentSpreadDegrees += FMath::Abs(CurrentLeanDirection) * LeanSpreadPenaltyDegrees * LeanSpreadMultiplier;
 
 	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
 	CurrentSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
@@ -1615,6 +1738,9 @@ float APGCharacter::CalculateCurrentSpreadDegreesForCrosshair() const
 		ResultSpreadDegrees *= CrouchSpreadMultiplier;
 	}
 
+	const float LeanSpreadMultiplier = bIsAiming ? 0.35f : 1.0f;
+	ResultSpreadDegrees += FMath::Abs(CurrentLeanDirection) * LeanSpreadPenaltyDegrees * LeanSpreadMultiplier;
+
 	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
 	ResultSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
 
@@ -1778,6 +1904,14 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.WeaponSwitchDuration = 0.34f;
 	MP7Config.WeaponSwitchInterpSpeed = 14.5f;
 
+	MP7Config.LeanCameraRollDegrees = 7.0f;
+	MP7Config.LeanCameraSideOffset = 15.0f;
+	MP7Config.LeanWeaponSideOffset = 2.5f;
+	MP7Config.LeanWeaponRollDegrees = -5.0f;
+	MP7Config.LeanInterpSpeed = 12.5f;
+	MP7Config.LeanWalkSpeedMultiplier = 0.84f;
+	MP7Config.LeanSpreadPenaltyDegrees = 0.22f;
+
 	MP7Config.MagazineSize = 30;
 	MP7Config.InitialReserveAmmo = 90;
 	MP7Config.ReloadDuration = 2.2f;
@@ -1846,6 +1980,14 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.WeaponAimInterpSpeed = 10.5f;
 	RifleConfig.WeaponSwitchDuration = 0.56f;
 	RifleConfig.WeaponSwitchInterpSpeed = 9.5f;
+
+	RifleConfig.LeanCameraRollDegrees = 6.0f;
+	RifleConfig.LeanCameraSideOffset = 12.0f;
+	RifleConfig.LeanWeaponSideOffset = 2.0f;
+	RifleConfig.LeanWeaponRollDegrees = -4.0f;
+	RifleConfig.LeanInterpSpeed = 8.5f;
+	RifleConfig.LeanWalkSpeedMultiplier = 0.76f;
+	RifleConfig.LeanSpreadPenaltyDegrees = 0.32f;
 
 	RifleConfig.MagazineSize = 25;
 	RifleConfig.InitialReserveAmmo = 75;
@@ -2047,12 +2189,13 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 	bIsAiming = false;
 	bIsSprinting = false;
 	UnCrouch();
+	TargetLeanDirection = 0.0f;
 	CurrentFireCameraShakeTime = 0.0f;
 	PendingRecoilRecoveryPitch = 0.0f;
 	PendingRecoilRecoveryYaw = 0.0f;
 	CurrentSpreadBloomDegrees = 0.0f;
 
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	ApplyCurrentMovementSpeed();
 
 	SetReloadHUDVisible(false);
 	UpdateTargetFOV();
@@ -2095,11 +2238,12 @@ void APGCharacter::FinishWeaponSwitch()
 	bIsAiming = false;
 	bIsSprinting = false;
 	UnCrouch();
+	TargetLeanDirection = 0.0f;
 	CurrentSpreadBloomDegrees = 0.0f;
 	PendingRecoilRecoveryPitch = 0.0f;
 	PendingRecoilRecoveryYaw = 0.0f;
 
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	ApplyCurrentMovementSpeed();
 
 	LastFireTime = -TimeBetweenShots;
 
@@ -2176,6 +2320,14 @@ void APGCharacter::ApplyWeaponConfig()
 	WeaponAimInterpSpeed = FMath::Max(0.01f, CurrentWeaponConfig.WeaponAimInterpSpeed);
 	WeaponSwitchDuration = FMath::Max(0.01f, CurrentWeaponConfig.WeaponSwitchDuration);
 	WeaponSwitchInterpSpeed = FMath::Max(0.01f, CurrentWeaponConfig.WeaponSwitchInterpSpeed);
+
+	LeanCameraRollDegrees = FMath::Max(0.0f, CurrentWeaponConfig.LeanCameraRollDegrees);
+	LeanCameraSideOffset = FMath::Max(0.0f, CurrentWeaponConfig.LeanCameraSideOffset);
+	LeanWeaponSideOffset = CurrentWeaponConfig.LeanWeaponSideOffset;
+	LeanWeaponRollDegrees = CurrentWeaponConfig.LeanWeaponRollDegrees;
+	LeanInterpSpeed = FMath::Max(0.01f, CurrentWeaponConfig.LeanInterpSpeed);
+	LeanWalkSpeedMultiplier = FMath::Clamp(CurrentWeaponConfig.LeanWalkSpeedMultiplier, 0.2f, 1.0f);
+	LeanSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.LeanSpreadPenaltyDegrees);
 
 	MaxAmmoInMagazine = FMath::Max(1, CurrentWeaponConfig.MagazineSize);
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
@@ -2290,6 +2442,7 @@ void APGCharacter::StartReload()
 	bIsSprinting = false;
 	bIsReloading = true;
 	bIsFiring = false;
+	TargetLeanDirection = 0.0f;
 
 	UpdateCrosshairVisibility();
 
@@ -2298,7 +2451,7 @@ void APGCharacter::StartReload()
 		ReloadStartTime = GetWorld()->GetTimeSeconds();
 	}
 
-	GetCharacterMovement()->MaxWalkSpeed = ReloadWalkSpeed;
+	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 
 	UE_LOG(
@@ -2337,7 +2490,7 @@ void APGCharacter::FinishReload()
 
 	SaveCurrentWeaponAmmo();
 
-	GetCharacterMovement()->MaxWalkSpeed = bIsCrouched ? CrouchWalkSpeed : WalkSpeed;
+	ApplyCurrentMovementSpeed();
 
 	SetReloadHUDVisible(false);
 	UpdateAmmoHUD();
@@ -2746,6 +2899,31 @@ void APGCharacter::UpdateRecoilRecovery(float DeltaTime)
 	}
 }
 
+void APGCharacter::UpdateLean(float DeltaTime)
+{
+	CurrentLeanDirection = FMath::FInterpTo(
+		CurrentLeanDirection,
+		TargetLeanDirection,
+		DeltaTime,
+		LeanInterpSpeed
+	);
+
+	if (FirstPersonCamera)
+	{
+		const float TargetRoll = CurrentLeanDirection * LeanCameraRollDegrees;
+		FirstPersonCamera->SetRelativeRotation(FRotator(0.0f, 0.0f, TargetRoll));
+	}
+}
+
+FVector APGCharacter::GetLeanCameraOffset() const
+{
+	return FVector(
+		0.0f,
+		CurrentLeanDirection * LeanCameraSideOffset,
+		0.0f
+	);
+}
+
 void APGCharacter::UpdateFireCameraShake(float DeltaTime)
 {
 	if (!FirstPersonCamera)
@@ -2759,7 +2937,7 @@ void APGCharacter::UpdateFireCameraShake(float DeltaTime)
 
 		const FVector NewCameraLocation = FMath::VInterpTo(
 			CurrentCameraLocation,
-			CameraRestLocation,
+			CameraRestLocation + GetLeanCameraOffset(),
 			DeltaTime,
 			18.0f
 		);
@@ -2788,5 +2966,5 @@ void APGCharacter::UpdateFireCameraShake(float DeltaTime)
 		ShakeUp
 	);
 
-	FirstPersonCamera->SetRelativeLocation(CameraRestLocation + ShakeLocationOffset);
+	FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset() + ShakeLocationOffset);
 }

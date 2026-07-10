@@ -60,6 +60,27 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
 	float WeaponSwitchInterpSpeed = 12.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
+	float LeanCameraRollDegrees = 7.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
+	float LeanCameraSideOffset = 14.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
+	float LeanWeaponSideOffset = 2.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
+	float LeanWeaponRollDegrees = -5.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
+	float LeanInterpSpeed = 10.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
+	float LeanWalkSpeedMultiplier = 0.82f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
+	float LeanSpreadPenaltyDegrees = 0.25f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	int32 MagazineSize = 30;
 
@@ -304,6 +325,17 @@ private:
 	float LastSprintEndTime;
 	FTimerHandle SprintOutFireTimerHandle;
 
+	// Lean tuning
+	float TargetLeanDirection;
+	float CurrentLeanDirection;
+	float LeanCameraRollDegrees;
+	float LeanCameraSideOffset;
+	float LeanWeaponSideOffset;
+	float LeanWeaponRollDegrees;
+	float LeanInterpSpeed;
+	float LeanWalkSpeedMultiplier;
+	float LeanSpreadPenaltyDegrees;
+
 	// Look sensitivity tuning
 	float LookSensitivity;
 	float AimLookSensitivity;
@@ -529,11 +561,17 @@ private:
 	void StopCrouchAction();
 	void ToggleCrouchAction();
 
+	void StartLeanLeft();
+	void StopLeanLeft();
+	void StartLeanRight();
+	void StopLeanRight();
+
 	void StartSprint();
 	void StopSprint();
 	void StartAim();
 	void StopAim();
 	void UpdateTargetFOV();
+	void ApplyCurrentMovementSpeed();
 
 	void StartFire();
 	void StopFire();
@@ -597,4 +635,8 @@ private:
 	void StartFireCameraShake();
 	void UpdateFireCameraShake(float DeltaTime);
 	void UpdateRecoilRecovery(float DeltaTime);
+
+	// Lean feedback functions
+	void UpdateLean(float DeltaTime);
+	FVector GetLeanCameraOffset() const;
 };
