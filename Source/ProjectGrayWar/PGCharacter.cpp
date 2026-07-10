@@ -850,7 +850,7 @@ void APGCharacter::StopJump()
 
 void APGCharacter::StartSprint()
 {
-	if (bIsAiming || bIsReloading)
+	if (bIsAiming || bIsReloading || bIsFiring)
 	{
 		return;
 	}
@@ -931,6 +931,15 @@ void APGCharacter::StartFire()
 	if (bIsReloading)
 	{
 		return;
+	}
+
+	if (bIsSprinting)
+	{
+		bIsSprinting = false;
+
+		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+		UpdateTargetFOV();
+		UpdateCrosshairVisibility();
 	}
 
 	bIsFiring = true;
