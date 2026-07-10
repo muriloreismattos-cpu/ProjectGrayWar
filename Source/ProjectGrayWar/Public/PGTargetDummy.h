@@ -7,6 +7,7 @@
 
 class USceneComponent;
 class UStaticMeshComponent;
+class UTextRenderComponent;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGTargetDummy : public AActor
@@ -24,6 +25,13 @@ public:
 		AActor* DamageCauser
 	) override;
 
+	float ApplyBulletDamage(
+		float DamageAmount,
+		bool bHeadshot,
+		AController* EventInstigator,
+		AActor* DamageCauser
+	);
+
 	UFUNCTION(BlueprintCallable, Category = "Target Dummy")
 	float GetCurrentHealth() const;
 
@@ -35,6 +43,12 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Target Dummy")
 	bool IsAlive() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Target Dummy")
+	bool WasKilledByLastDamage() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Target Dummy")
+	float GetLastDamageTaken() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Target Dummy")
 	void Respawn();
@@ -54,6 +68,12 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	UStaticMeshComponent* HeadComponent;
 
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	UTextRenderComponent* HealthTextComponent;
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	UTextRenderComponent* DamageTextComponent;
+
 	UPROPERTY(EditAnywhere, Category = "Health")
 	float MaxHealth;
 
@@ -63,15 +83,47 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Health")
 	bool bIsAlive;
 
+	UPROPERTY(VisibleAnywhere, Category = "Health")
+	bool bWasKilledByLastDamage;
+
+	UPROPERTY(VisibleAnywhere, Category = "Health")
+	float LastDamageTaken;
+
 	UPROPERTY(EditAnywhere, Category = "Respawn")
 	bool bRespawnAfterDeath;
 
 	UPROPERTY(EditAnywhere, Category = "Respawn", meta = (EditCondition = "bRespawnAfterDeath", ClampMin = "0.10"))
 	float RespawnDelay;
 
+	UPROPERTY(EditAnywhere, Category = "Feedback")
+	float DamageTextDisplayTime;
+
+	UPROPERTY(EditAnywhere, Category = "Feedback")
+	float HitPulseScale;
+
 	FTimerHandle RespawnTimerHandle;
+	FTimerHandle DamageTextTimerHandle;
+	FTimerHandle HitPulseTimerHandle;
+
+	FVector BodyDefaultScale;
+	FVector HeadDefaultScale;
 
 	void ConfigureHitbox(UStaticMeshComponent* HitboxComponent);
+
+	float HandleDamage(
+		float DamageAmount,
+		bool bHeadshot,
+		AController* EventInstigator,
+		AActor* DamageCauser
+	);
+
+	void UpdateHealthText();
+	void ShowDamageText(float DamageApplied, bool bHeadshot, bool bKilled);
+	void HideDamageText();
+
+	void PlayHitPulse();
+	void ResetHitPulse();
+
 	void SetDummyAliveVisual(bool bAlive);
 	void Die();
 };

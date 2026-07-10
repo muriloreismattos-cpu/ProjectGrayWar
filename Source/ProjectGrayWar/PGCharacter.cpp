@@ -318,8 +318,16 @@ APGCharacter::APGCharacter()
 	HitMarkerWidget = nullptr;
 	HitMarkerDisplayTime = 0.08f;
 	HeadshotHitMarkerDisplayTime = 0.13f;
+	KillHitMarkerDisplayTime = 0.18f;
 	NormalHitMarkerScale = 1.0f;
 	HeadshotHitMarkerScale = 1.45f;
+	KillHitMarkerScale = 1.85f;
+
+	ShotsFired = 0;
+	ShotsHit = 0;
+	HeadshotHits = 0;
+	Kills = 0;
+	TotalDamageDealt = 0.0f;
 
 	static ConstructorHelpers::FClassFinder<UUserWidget> HitMarkerWidgetObj(
 		TEXT("/Game/UI/WBP_HitMarker")
@@ -1210,6 +1218,7 @@ void APGCharacter::Fire()
 	}
 
 	CurrentAmmoInMagazine--;
+	ShotsFired++;
 
 	UE_LOG(LogTemp, Warning, TEXT("Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
 	SaveCurrentWeaponAmmo();
@@ -1325,7 +1334,7 @@ void APGCharacter::Fire()
 				UE_LOG(LogTemp, Warning, TEXT("Hit: %s"), *HitActor->GetName());
 			}
 
-			if (Cast<APGTargetDummy>(HitActor))
+			if (APGTargetDummy* TargetDummy = Cast<APGTargetDummy>(HitActor))
 			{
 				const float HitDistance = FVector::Dist(TraceStart, HitResult.ImpactPoint);
 				float FinalDamage = CalculateWeaponDamageByDistance(HitDistance);
@@ -1358,17 +1367,43 @@ void APGCharacter::Fire()
 					);
 				}
 
-				const float DamageApplied = UGameplayStatics::ApplyDamage(
-					HitActor,
+				const float DamageApplied = TargetDummy->ApplyBulletDamage(
 					FinalDamage,
+					bHeadshot,
 					GetController(),
-					this,
-					UDamageType::StaticClass()
+					this
 				);
 
 				if (DamageApplied > 0.0f)
 				{
-					ShowHitMarker(bHeadshot);
+					const bool bKilledTarget = TargetDummy->WasKilledByLastDamage();
+
+					ShotsHit++;
+					TotalDamageDealt += DamageApplied;
+
+					if (bHeadshot)
+					{
+						HeadshotHits++;
+					}
+
+					if (bKilledTarget)
+					{
+						Kills++;
+					}
+
+					ShowHitMarker(bHeadshot, bKilledTarget);
+					UpdateAmmoHUD();
+
+					UE_LOG(
+						LogTemp,
+						Warning,
+						TEXT("Combat stats | Shots: %d | Hits: %d | Headshots: %d | Kills: %d | Damage: %.1f"),
+						ShotsFired,
+						ShotsHit,
+						HeadshotHits,
+						Kills,
+						TotalDamageDealt
+					);
 				}
 			}
 		}
@@ -2303,13 +2338,22 @@ void APGCharacter::UpdateAmmoHUD()
 			? FString(TEXT("AUTO"))
 			: FString(TEXT("SEMI"));
 
+		const float AccuracyPercent = ShotsFired > 0
+			? (static_cast<float>(ShotsHit) / static_cast<float>(ShotsFired)) * 100.0f
+			: 0.0f;
+
 		const FString AmmoString = FString::Printf(
-			TEXT("Slot %d - %s [%s]\n%d / %d"),
+			TEXT("Slot %d - %s [%s]\n%d / %d\nK: %d | H: %d/%d | HS: %d | ACC: %.0f%%"),
 			CurrentWeaponSlotIndex + 1,
 			*WeaponNameString,
 			*FireModeString,
 			CurrentAmmoInMagazine,
-			ReserveAmmo
+			ReserveAmmo,
+			Kills,
+			ShotsHit,
+			ShotsFired,
+			HeadshotHits,
+			AccuracyPercent
 		);
 
 		AmmoText->SetText(FText::FromString(AmmoString));
@@ -2352,7 +2396,7 @@ void APGCharacter::UpdateCrosshairVisibility()
 	SetCrosshairVisible(bShouldShowCrosshair);
 }
 
-void APGCharacter::ShowHitMarker(bool bHeadshot)
+void APGCharacter::ShowHitMarker(bool bHeadshot, bool bKilled)
 {
 	if (!HitMarkerWidget || !GetWorld())
 	{
@@ -2361,13 +2405,21 @@ void APGCharacter::ShowHitMarker(bool bHeadshot)
 
 	HitMarkerWidget->SetVisibility(ESlateVisibility::Visible);
 
-	const float TargetScale = bHeadshot ? HeadshotHitMarkerScale : NormalHitMarkerScale;
+	const float TargetScale = bKilled
+		? KillHitMarkerScale
+		: (bHeadshot ? HeadshotHitMarkerScale : NormalHitMarkerScale);
+
 	HitMarkerWidget->SetRenderScale(FVector2D(TargetScale, TargetScale));
 
 	if (HitMarkerSound && FirstPersonCamera)
 	{
-		const float SoundPitch = bHeadshot ? 1.22f : 1.0f;
-		const float SoundVolume = bHeadshot ? 1.15f : 1.0f;
+		const float SoundPitch = bKilled
+			? 1.38f
+			: (bHeadshot ? 1.22f : 1.0f);
+
+		const float SoundVolume = bKilled
+			? 1.25f
+			: (bHeadshot ? 1.15f : 1.0f);
 
 		UGameplayStatics::PlaySoundAtLocation(
 			this,
@@ -2380,11 +2432,15 @@ void APGCharacter::ShowHitMarker(bool bHeadshot)
 
 	GetWorldTimerManager().ClearTimer(HitMarkerTimerHandle);
 
+	const float DisplayTime = bKilled
+		? KillHitMarkerDisplayTime
+		: (bHeadshot ? HeadshotHitMarkerDisplayTime : HitMarkerDisplayTime);
+
 	GetWorldTimerManager().SetTimer(
 		HitMarkerTimerHandle,
 		this,
 		&APGCharacter::HideHitMarker,
-		bHeadshot ? HeadshotHitMarkerDisplayTime : HitMarkerDisplayTime,
+		DisplayTime,
 		false
 	);
 }

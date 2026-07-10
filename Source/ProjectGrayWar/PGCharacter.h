@@ -481,8 +481,17 @@ private:
 	FTimerHandle HitMarkerTimerHandle;
 	float HitMarkerDisplayTime;
 	float HeadshotHitMarkerDisplayTime;
+	float KillHitMarkerDisplayTime;
 	float NormalHitMarkerScale;
 	float HeadshotHitMarkerScale;
+	float KillHitMarkerScale;
+
+	// Combat stats
+	int32 ShotsFired;
+	int32 ShotsHit;
+	int32 HeadshotHits;
+	int32 Kills;
+	float TotalDamageDealt;
 
 	// Input functions
 	void Move(const FInputActionValue& Value);
@@ -544,7 +553,7 @@ private:
 	void UpdateCrosshairVisibility();
 
 	// Hitmarker functions
-	void ShowHitMarker(bool bHeadshot);
+	void ShowHitMarker(bool bHeadshot, bool bKilled);
 	void HideHitMarker();
 
 	// Impact functions
