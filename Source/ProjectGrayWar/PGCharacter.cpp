@@ -60,6 +60,17 @@ APGCharacter::APGCharacter()
 	MinStaminaToStartSprint = 12.0f;
 	bStaminaExhausted = false;
 
+	bIsSliding = false;
+	SlideSpeed = 1050.0f;
+	SlideDuration = 0.55f;
+	SlideCooldown = 0.65f;
+	SlideStaminaCost = 18.0f;
+	SlideFrictionMultiplier = 0.35f;
+	SlideStartTime = -999.0f;
+	LastSlideTime = -999.0f;
+	DefaultBrakingFrictionFactor = 2.0f;
+	SlideDirection = FVector::ZeroVector;
+
 	// Look sensitivity tuning
 	LookSensitivity = 1.0f;
 	AimLookSensitivity = 0.55f;
@@ -95,6 +106,12 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.LeanSpreadPenaltyDegrees = 0.22f;
 
 	CurrentWeaponConfig.SprintStaminaDrainMultiplier = 0.90f;
+
+	CurrentWeaponConfig.SlideSpeed = 1120.0f;
+	CurrentWeaponConfig.SlideDuration = 0.58f;
+	CurrentWeaponConfig.SlideCooldown = 0.55f;
+	CurrentWeaponConfig.SlideStaminaCost = 16.0f;
+	CurrentWeaponConfig.SlideFrictionMultiplier = 0.30f;
 
 	CurrentWeaponConfig.MagazineSize = 30;
 	CurrentWeaponConfig.InitialReserveAmmo = 90;
@@ -396,6 +413,7 @@ APGCharacter::APGCharacter()
 	GetCharacterMovement()->MaxAcceleration = 8192.0f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 8192.0f;
 	GetCharacterMovement()->GroundFriction = 12.0f;
+	DefaultBrakingFrictionFactor = GetCharacterMovement()->BrakingFrictionFactor;
 
 	GetCharacterMovement()->JumpZVelocity = 390.0f;
 	GetCharacterMovement()->AirControl = 0.18f;
@@ -750,6 +768,7 @@ void APGCharacter::Tick(float DeltaTime)
 	}
 
 	UpdateStamina(DeltaTime);
+	UpdateSlide(DeltaTime);
 	UpdateLean(DeltaTime);
 	UpdateFireCameraShake(DeltaTime);
 	UpdateRecoilRecovery(DeltaTime);
@@ -813,6 +832,7 @@ void APGCharacter::Tick(float DeltaTime)
 		{
 			const bool bUseADS = bIsAiming;
 			const bool bUseSprintPose = bIsSprinting && !bUseADS;
+			const bool bUseSlidePose = bIsSliding && !bUseADS;
 
 			FVector BaseWeaponLocation = WeaponRestLocation;
 			FRotator BaseWeaponRotation = WeaponRestRotation;
@@ -821,6 +841,12 @@ void APGCharacter::Tick(float DeltaTime)
 			{
 				BaseWeaponLocation = WeaponAimLocation;
 				BaseWeaponRotation = WeaponAimRotation;
+			}
+			else if (bUseSlidePose)
+			{
+				BaseWeaponLocation = WeaponSprintLocation + FVector(-4.0f, 2.0f, -4.0f);
+				BaseWeaponRotation = WeaponSprintRotation + FRotator(-3.0f, 0.0f, -6.0f);
+				CurrentInterpSpeed = WeaponSprintInterpSpeed + 4.0f;
 			}
 			else if (bUseSprintPose)
 			{
@@ -1070,6 +1096,11 @@ void APGCharacter::Look(const FInputActionValue& Value)
 
 void APGCharacter::StartJump()
 {
+	if (bIsSliding)
+	{
+		StopSlide();
+	}
+
 	if (bIsCrouched)
 	{
 		UnCrouch();
@@ -1089,6 +1120,12 @@ void APGCharacter::StartCrouchAction()
 {
 	if (bIsReloading || bIsSwitchingWeapon)
 	{
+		return;
+	}
+
+	if (bIsSprinting)
+	{
+		StartSlide();
 		return;
 	}
 
@@ -1138,7 +1175,11 @@ void APGCharacter::ApplyCurrentMovementSpeed()
 
 	float DesiredSpeed = WalkSpeed;
 
-	if (bIsReloading)
+	if (bIsSliding)
+	{
+		DesiredSpeed = SlideSpeed;
+	}
+	else if (bIsReloading)
 	{
 		DesiredSpeed = ReloadWalkSpeed;
 	}
@@ -1169,7 +1210,7 @@ void APGCharacter::ApplyCurrentMovementSpeed()
 
 void APGCharacter::StartLeanLeft()
 {
-	if (bIsReloading || bIsSwitchingWeapon)
+	if (bIsReloading || bIsSwitchingWeapon || bIsSliding)
 	{
 		return;
 	}
@@ -1203,7 +1244,7 @@ void APGCharacter::StopLeanLeft()
 
 void APGCharacter::StartLeanRight()
 {
-	if (bIsReloading || bIsSwitchingWeapon)
+	if (bIsReloading || bIsSwitchingWeapon || bIsSliding)
 	{
 		return;
 	}
@@ -1237,7 +1278,7 @@ void APGCharacter::StopLeanRight()
 
 void APGCharacter::StartSprint()
 {
-	if (bIsAiming || bIsReloading || bIsFiring || bIsSwitchingWeapon)
+	if (bIsAiming || bIsReloading || bIsFiring || bIsSwitchingWeapon || bIsSliding)
 	{
 		return;
 	}
@@ -1280,7 +1321,7 @@ void APGCharacter::StopSprint()
 
 void APGCharacter::StartAim()
 {
-	if (bIsReloading || bIsSwitchingWeapon)
+	if (bIsReloading || bIsSwitchingWeapon || bIsSliding)
 	{
 		return;
 	}
@@ -1323,6 +1364,124 @@ void APGCharacter::UpdateTargetFOV()
 	}
 
 	TargetFOV = NormalFOV;
+}
+
+void APGCharacter::StartSlide()
+{
+	if (!GetWorld() || !GetCharacterMovement())
+	{
+		return;
+	}
+
+	if (bIsSliding || bIsReloading || bIsSwitchingWeapon || bIsAiming)
+	{
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+
+	if (CurrentTime - LastSlideTime < SlideCooldown)
+	{
+		return;
+	}
+
+	if (CurrentStamina < SlideStaminaCost)
+	{
+		return;
+	}
+
+	const bool bIsOnGround = GetCharacterMovement()->IsMovingOnGround();
+	const float HorizontalSpeed = GetVelocity().Size2D();
+
+	if (!bIsOnGround || HorizontalSpeed < WalkSpeed * 0.75f)
+	{
+		return;
+	}
+
+	CurrentStamina = FMath::Clamp(CurrentStamina - SlideStaminaCost, 0.0f, MaxStamina);
+
+	if (CurrentStamina < MinStaminaToStartSprint)
+	{
+		bStaminaExhausted = true;
+	}
+
+	bIsSliding = true;
+	bIsSprinting = false;
+	bIsAiming = false;
+	TargetLeanDirection = 0.0f;
+
+	SlideStartTime = CurrentTime;
+	LastSlideTime = CurrentTime;
+	LastSprintEndTime = CurrentTime;
+
+	const FVector VelocityDirection = GetVelocity().GetSafeNormal2D();
+	SlideDirection = VelocityDirection.IsNearlyZero()
+		? GetActorForwardVector().GetSafeNormal2D()
+		: VelocityDirection;
+
+	Crouch();
+
+	GetCharacterMovement()->BrakingFrictionFactor = FMath::Max(0.05f, DefaultBrakingFrictionFactor * SlideFrictionMultiplier);
+	ApplyCurrentMovementSpeed();
+
+	LaunchCharacter(
+		SlideDirection * SlideSpeed,
+		true,
+		false
+	);
+
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+	UpdateAmmoHUD();
+
+	UE_LOG(LogTemp, Warning, TEXT("Slide started"));
+}
+
+void APGCharacter::StopSlide()
+{
+	if (!bIsSliding)
+	{
+		return;
+	}
+
+	bIsSliding = false;
+	SlideDirection = FVector::ZeroVector;
+
+	if (GetCharacterMovement())
+	{
+		GetCharacterMovement()->BrakingFrictionFactor = DefaultBrakingFrictionFactor;
+	}
+
+	if (!bIsCrouched)
+	{
+		Crouch();
+	}
+
+	ApplyCurrentMovementSpeed();
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+	UpdateAmmoHUD();
+
+	UE_LOG(LogTemp, Warning, TEXT("Slide ended"));
+}
+
+void APGCharacter::UpdateSlide(float DeltaTime)
+{
+	if (!bIsSliding || !GetWorld() || !GetCharacterMovement())
+	{
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+	const float SlideElapsed = CurrentTime - SlideStartTime;
+
+	if (SlideElapsed >= SlideDuration || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		StopSlide();
+		return;
+	}
+
+	AddMovementInput(SlideDirection, 1.0f, true);
 }
 
 void APGCharacter::StartFire()
@@ -1490,7 +1649,7 @@ void APGCharacter::Fire()
 
 	const FVector TraceStart = FirstPersonCamera->GetComponentLocation();
 
-	float CurrentSpreadDegrees = HipFireSpreadDegrees;
+	float CurrentSpreadDegrees = bIsSliding ? SprintSpreadDegrees : HipFireSpreadDegrees;
 
 	if (bIsAiming)
 	{
@@ -1779,7 +1938,7 @@ float APGCharacter::CalculateWeaponDamageByDistance(float Distance) const
 
 float APGCharacter::CalculateCurrentSpreadDegreesForCrosshair() const
 {
-	float ResultSpreadDegrees = HipFireSpreadDegrees;
+	float ResultSpreadDegrees = bIsSliding ? SprintSpreadDegrees : HipFireSpreadDegrees;
 
 	if (bIsAiming)
 	{
@@ -1832,6 +1991,7 @@ void APGCharacter::UpdateCrosshairVisual(float DeltaTime)
 	const bool bShouldShowCrosshair =
 		!bIsAiming &&
 		!bIsSprinting &&
+		!bIsSliding &&
 		!bIsReloading &&
 		!bIsSwitchingWeapon;
 
@@ -1989,6 +2149,12 @@ void APGCharacter::InitializeWeaponInventory()
 
 	MP7Config.SprintStaminaDrainMultiplier = 0.90f;
 
+	MP7Config.SlideSpeed = 1120.0f;
+	MP7Config.SlideDuration = 0.58f;
+	MP7Config.SlideCooldown = 0.55f;
+	MP7Config.SlideStaminaCost = 16.0f;
+	MP7Config.SlideFrictionMultiplier = 0.30f;
+
 	MP7Config.MagazineSize = 30;
 	MP7Config.InitialReserveAmmo = 90;
 	MP7Config.ReloadDuration = 2.2f;
@@ -2067,6 +2233,12 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.LeanSpreadPenaltyDegrees = 0.32f;
 
 	RifleConfig.SprintStaminaDrainMultiplier = 1.15f;
+
+	RifleConfig.SlideSpeed = 980.0f;
+	RifleConfig.SlideDuration = 0.48f;
+	RifleConfig.SlideCooldown = 0.75f;
+	RifleConfig.SlideStaminaCost = 24.0f;
+	RifleConfig.SlideFrictionMultiplier = 0.45f;
 
 	RifleConfig.MagazineSize = 25;
 	RifleConfig.InitialReserveAmmo = 75;
@@ -2267,7 +2439,9 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
+	bIsSliding = false;
 	UnCrouch();
+	GetCharacterMovement()->BrakingFrictionFactor = DefaultBrakingFrictionFactor;
 	TargetLeanDirection = 0.0f;
 	CurrentFireCameraShakeTime = 0.0f;
 	PendingRecoilRecoveryPitch = 0.0f;
@@ -2316,7 +2490,9 @@ void APGCharacter::FinishWeaponSwitch()
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
+	bIsSliding = false;
 	UnCrouch();
+	GetCharacterMovement()->BrakingFrictionFactor = DefaultBrakingFrictionFactor;
 	TargetLeanDirection = 0.0f;
 	CurrentSpreadBloomDegrees = 0.0f;
 	PendingRecoilRecoveryPitch = 0.0f;
@@ -2408,6 +2584,12 @@ void APGCharacter::ApplyWeaponConfig()
 	LeanWalkSpeedMultiplier = FMath::Clamp(CurrentWeaponConfig.LeanWalkSpeedMultiplier, 0.2f, 1.0f);
 	LeanSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.LeanSpreadPenaltyDegrees);
 	SprintStaminaDrainMultiplier = FMath::Max(0.1f, CurrentWeaponConfig.SprintStaminaDrainMultiplier);
+
+	SlideSpeed = FMath::Max(1.0f, CurrentWeaponConfig.SlideSpeed);
+	SlideDuration = FMath::Max(0.05f, CurrentWeaponConfig.SlideDuration);
+	SlideCooldown = FMath::Max(0.0f, CurrentWeaponConfig.SlideCooldown);
+	SlideStaminaCost = FMath::Max(0.0f, CurrentWeaponConfig.SlideStaminaCost);
+	SlideFrictionMultiplier = FMath::Clamp(CurrentWeaponConfig.SlideFrictionMultiplier, 0.05f, 1.0f);
 
 	MaxAmmoInMagazine = FMath::Max(1, CurrentWeaponConfig.MagazineSize);
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
@@ -2520,6 +2702,7 @@ void APGCharacter::StartReload()
 	ReloadDuration = bIsEmptyReload ? EmptyReloadDuration : TacticalReloadDuration;
 
 	bIsAiming = false;
+	StopSlide();
 	bIsSprinting = false;
 	bIsReloading = true;
 	bIsFiring = false;
@@ -2801,6 +2984,7 @@ void APGCharacter::UpdateCrosshairVisibility()
 	const bool bShouldShowCrosshair =
 		!bIsAiming &&
 		!bIsSprinting &&
+		!bIsSliding &&
 		!bIsReloading &&
 		!bIsSwitchingWeapon;
 

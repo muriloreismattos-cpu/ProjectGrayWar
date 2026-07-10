@@ -84,6 +84,21 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Stamina")
 	float SprintStaminaDrainMultiplier = 1.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Slide")
+	float SlideSpeed = 1050.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Slide")
+	float SlideDuration = 0.55f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Slide")
+	float SlideCooldown = 0.65f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Slide")
+	float SlideStaminaCost = 18.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Slide")
+	float SlideFrictionMultiplier = 0.35f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	int32 MagazineSize = 30;
 
@@ -349,6 +364,18 @@ private:
 	float MinStaminaToStartSprint;
 	bool bStaminaExhausted;
 
+	// Slide tuning
+	bool bIsSliding;
+	float SlideSpeed;
+	float SlideDuration;
+	float SlideCooldown;
+	float SlideStaminaCost;
+	float SlideFrictionMultiplier;
+	float SlideStartTime;
+	float LastSlideTime;
+	float DefaultBrakingFrictionFactor;
+	FVector SlideDirection;
+
 	// Look sensitivity tuning
 	float LookSensitivity;
 	float AimLookSensitivity;
@@ -586,6 +613,10 @@ private:
 	void UpdateTargetFOV();
 	void ApplyCurrentMovementSpeed();
 	void UpdateStamina(float DeltaTime);
+
+	void StartSlide();
+	void StopSlide();
+	void UpdateSlide(float DeltaTime);
 
 	void StartFire();
 	void StopFire();
