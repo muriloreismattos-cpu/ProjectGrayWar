@@ -90,6 +90,10 @@ APGCharacter::APGCharacter()
 	RecoilYawMin = -0.15f;
 	RecoilYawMax = 0.15f;
 
+	// Crosshair UI
+	CrosshairWidget = nullptr;
+	CrosshairWidgetClass = nullptr;
+
 	// Hitmarker UI
 	HitMarkerWidget = nullptr;
 	HitMarkerDisplayTime = 0.08f;
@@ -210,13 +214,42 @@ void APGCharacter::BeginPlay()
 		MuzzleFlashLight->SetVisibility(false);
 	}
 
+	// Carrega o Widget Blueprint da crosshair de forma segura usando a classe gerada "_C"
+	if (!CrosshairWidgetClass)
+	{
+		CrosshairWidgetClass = LoadClass<UUserWidget>(
+			nullptr,
+			TEXT("/Game/UI/WBP_Crosshair.WBP_Crosshair_C")
+		);
+	}
+
+	if (CrosshairWidgetClass)
+	{
+		CrosshairWidget = CreateWidget<UUserWidget>(GetWorld(), CrosshairWidgetClass);
+
+		if (CrosshairWidget)
+		{
+			CrosshairWidget->AddToViewport(0);
+			CrosshairWidget->SetVisibility(ESlateVisibility::Visible);
+			UE_LOG(LogTemp, Warning, TEXT("Crosshair widget loaded and added to viewport"));
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Failed to create CrosshairWidget"));
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("Failed to load WBP_Crosshair at /Game/UI/WBP_Crosshair.WBP_Crosshair_C"));
+	}
+
 	if (HitMarkerWidgetClass)
 	{
 		HitMarkerWidget = CreateWidget<UUserWidget>(GetWorld(), HitMarkerWidgetClass);
 
 		if (HitMarkerWidget)
 		{
-			HitMarkerWidget->AddToViewport();
+			HitMarkerWidget->AddToViewport(10);
 			HitMarkerWidget->SetVisibility(ESlateVisibility::Hidden);
 		}
 	}

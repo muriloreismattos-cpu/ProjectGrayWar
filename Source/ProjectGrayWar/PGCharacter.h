@@ -105,6 +105,13 @@ private:
 	float RecoilYawMin;
 	float RecoilYawMax;
 
+	// Crosshair UI
+	UPROPERTY()
+	TSubclassOf<UUserWidget> CrosshairWidgetClass;
+
+	UPROPERTY()
+	UUserWidget* CrosshairWidget;
+
 	// Hitmarker UI
 	UPROPERTY()
 	TSubclassOf<UUserWidget> HitMarkerWidgetClass;
