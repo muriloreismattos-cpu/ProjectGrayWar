@@ -75,13 +75,18 @@ private:
 	UPROPERTY()
 	UInputAction* ReloadAction;
 
+	UPROPERTY()
+	UInputAction* AimAction;
+
 	// Movement tuning
 	float WalkSpeed;
 	float SprintSpeed;
+	float AimWalkSpeed;
 
 	// FOV tuning
 	float NormalFOV;
 	float SprintFOV;
+	float AimFOV;
 	float TargetFOV;
 	float FOVInterpSpeed;
 
@@ -91,6 +96,8 @@ private:
 	float TimeBetweenShots;
 	float LastFireTime;
 	bool bIsFiring;
+	bool bIsSprinting;
+	bool bIsAiming;
 
 	// Ammo / Reload
 	int32 MaxAmmoInMagazine;
@@ -139,9 +146,12 @@ private:
 
 	FVector WeaponReloadLocation;
 	FRotator WeaponReloadRotation;
+	FVector WeaponAimLocation;
+	FRotator WeaponAimRotation;
 
 	float WeaponVisualReturnSpeed;
 	float WeaponReloadInterpSpeed;
+	float WeaponAimInterpSpeed;
 	float WeaponVisualKickBack;
 	float WeaponVisualKickUp;
 	float WeaponVisualPitchKick;
@@ -205,6 +215,9 @@ private:
 
 	void StartSprint();
 	void StopSprint();
+	void StartAim();
+	void StopAim();
+	void UpdateTargetFOV();
 
 	void StartFire();
 	void StopFire();

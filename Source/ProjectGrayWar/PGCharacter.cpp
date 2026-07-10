@@ -33,9 +33,11 @@ APGCharacter::APGCharacter()
 
 	WalkSpeed = 600.0f;
 	SprintSpeed = 820.0f;
+	AimWalkSpeed = 420.0f;
 
 	NormalFOV = 90.0f;
 	SprintFOV = 96.0f;
+	AimFOV = 78.0f;
 	TargetFOV = NormalFOV;
 	FOVInterpSpeed = 8.0f;
 
@@ -44,6 +46,8 @@ APGCharacter::APGCharacter()
 	TimeBetweenShots = 1.0f / FireRate;
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
+	bIsSprinting = false;
+	bIsAiming = false;
 
 	// Ammo / Reload
 	MaxAmmoInMagazine = 30;
@@ -135,8 +139,16 @@ APGCharacter::APGCharacter()
 	WeaponReloadLocation = FVector(18.0f, 30.0f, -45.0f);
 	WeaponReloadRotation = FRotator(-12.0f, 105.0f, 8.0f);
 
+	// Posição visual da arma durante ADS / mira
+	// X = frente/trás
+	// Y = esquerda/direita
+	// Z = cima/baixo
+	WeaponAimLocation = FVector(35.0f, 1.0f, -28.0f);
+	WeaponAimRotation = FRotator(0.0f, 90.0f, 0.0f);
+
 	WeaponVisualReturnSpeed = 18.0f;
 	WeaponReloadInterpSpeed = 8.0f;
+	WeaponAimInterpSpeed = 14.0f;
 	WeaponVisualKickBack = -4.0f;
 	WeaponVisualKickUp = 2.0f;
 	WeaponVisualPitchKick = -2.0f;
@@ -313,6 +325,14 @@ APGCharacter::APGCharacter()
 	{
 		ReloadAction = ReloadActionObj.Object;
 	}
+	static ConstructorHelpers::FObjectFinder<UInputAction> AimActionObj(
+		TEXT("/Game/Core/Input/IA_Aim.IA_Aim")
+	);
+
+	if (AimActionObj.Succeeded())
+	{
+		AimAction = AimActionObj.Object;
+	}
 }
 
 void APGCharacter::BeginPlay()
@@ -430,10 +450,11 @@ void APGCharacter::Tick(float DeltaTime)
 	);
 
 	// Controle visual da arma:
-	// - Reload: usa pose de reload
-	// - Andando/correndo: aplica weapon bob
-	// - Mouse: aplica weapon sway
-	// - Parado: volta para a posição normal
+// - Reload: usa pose de reload
+// - Mira ADS: usa pose de mira
+// - Andando/correndo: aplica weapon bob
+// - Mouse: aplica weapon sway
+// - Parado: volta para a posição normal
 	if (WeaponMesh)
 	{
 		FVector TargetWeaponLocation = WeaponRestLocation;
@@ -448,18 +469,24 @@ void APGCharacter::Tick(float DeltaTime)
 		}
 		else
 		{
+			const bool bUseADS = bIsAiming;
+
+			FVector BaseWeaponLocation = bUseADS ? WeaponAimLocation : WeaponRestLocation;
+			FRotator BaseWeaponRotation = bUseADS ? WeaponAimRotation : WeaponRestRotation;
+
+			FVector BobLocationOffset = FVector::ZeroVector;
+			FRotator BobRotationOffset = FRotator::ZeroRotator;
+
 			const float HorizontalSpeed = GetVelocity().Size2D();
 			const bool bIsMovingOnGround =
 				HorizontalSpeed > 10.0f &&
 				GetCharacterMovement() &&
 				GetCharacterMovement()->IsMovingOnGround();
 
-			FVector BobLocationOffset = FVector::ZeroVector;
-			FRotator BobRotationOffset = FRotator::ZeroRotator;
-
-			if (bIsMovingOnGround)
+			// Durante ADS a arma fica mais estável, sem bob forte.
+			if (bIsMovingOnGround && !bUseADS)
 			{
-				const bool bCurrentlySprinting = GetCharacterMovement()->MaxWalkSpeed > WalkSpeed + 1.0f;
+				const bool bCurrentlySprinting = bIsSprinting;
 
 				const float BobSpeed = bCurrentlySprinting ? WeaponBobSprintSpeed : WeaponBobWalkSpeed;
 				const float BobAmount = bCurrentlySprinting ? WeaponBobSprintAmount : WeaponBobWalkAmount;
@@ -486,24 +513,30 @@ void APGCharacter::Tick(float DeltaTime)
 			}
 			else
 			{
-				// Quando para de andar, a arma volta limpa para a posição original.
 				WeaponBobTime = 0.0f;
 			}
 
+			const float SwayMultiplier = bUseADS ? 0.12f : 1.0f;
+
 			const FVector SwayLocationOffset(
 				0.0f,
-				-WeaponSwayCurrentYaw * 0.12f,
-				WeaponSwayCurrentPitch * 0.08f
+				-WeaponSwayCurrentYaw * 0.12f * SwayMultiplier,
+				WeaponSwayCurrentPitch * 0.08f * SwayMultiplier
 			);
 
 			const FRotator SwayRotationOffset(
-				WeaponSwayCurrentPitch,
-				WeaponSwayCurrentYaw,
-				-WeaponSwayCurrentYaw * 0.35f
+				WeaponSwayCurrentPitch * SwayMultiplier,
+				WeaponSwayCurrentYaw * SwayMultiplier,
+				-WeaponSwayCurrentYaw * 0.35f * SwayMultiplier
 			);
 
-			TargetWeaponLocation = WeaponRestLocation + BobLocationOffset + SwayLocationOffset;
-			TargetWeaponRotation = WeaponRestRotation + BobRotationOffset + SwayRotationOffset;
+			TargetWeaponLocation = BaseWeaponLocation + BobLocationOffset + SwayLocationOffset;
+			TargetWeaponRotation = BaseWeaponRotation + BobRotationOffset + SwayRotationOffset;
+
+			if (bUseADS)
+			{
+				CurrentInterpSpeed = WeaponAimInterpSpeed;
+			}
 		}
 
 		const FVector NewWeaponLocation = FMath::VInterpTo(
@@ -571,6 +604,13 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		{
 			EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &APGCharacter::StartReload);
 		}
+
+		if (AimAction)
+		{
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &APGCharacter::StartAim);
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &APGCharacter::StopAim);
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &APGCharacter::StopAim);
+		}
 	}
 }
 
@@ -625,13 +665,75 @@ void APGCharacter::StopJump()
 
 void APGCharacter::StartSprint()
 {
+	if (bIsAiming || bIsReloading)
+	{
+		return;
+	}
+
+	bIsSprinting = true;
+
 	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
-	TargetFOV = SprintFOV;
+	UpdateTargetFOV();
 }
 
 void APGCharacter::StopSprint()
 {
+	bIsSprinting = false;
+
+	if (bIsAiming)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+	}
+	else
+	{
+		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	}
+
+	UpdateTargetFOV();
+}
+
+void APGCharacter::StartAim()
+{
+	if (bIsReloading)
+	{
+		return;
+	}
+
+	bIsAiming = true;
+	bIsSprinting = false;
+
+	GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+	UpdateTargetFOV();
+}
+
+void APGCharacter::StopAim()
+{
+	bIsAiming = false;
+
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	UpdateTargetFOV();
+}
+
+void APGCharacter::UpdateTargetFOV()
+{
+	if (bIsReloading)
+	{
+		TargetFOV = NormalFOV;
+		return;
+	}
+
+	if (bIsAiming)
+	{
+		TargetFOV = AimFOV;
+		return;
+	}
+
+	if (bIsSprinting)
+	{
+		TargetFOV = SprintFOV;
+		return;
+	}
+
 	TargetFOV = NormalFOV;
 }
 
@@ -816,8 +918,13 @@ void APGCharacter::StartReload()
 		return;
 	}
 
+	bIsAiming = false;
+	bIsSprinting = false;
 	bIsReloading = true;
 	bIsFiring = false;
+
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	UpdateTargetFOV();
 
 	UE_LOG(LogTemp, Warning, TEXT("Reloading..."));
 	SetReloadHUDVisible(true);
@@ -850,9 +957,11 @@ void APGCharacter::FinishReload()
 
 void APGCharacter::ApplyRecoil()
 {
-	AddControllerPitchInput(-RecoilPitch);
+	const float RecoilMultiplier = bIsAiming ? 0.33f : 1.0f;
 
-	const float RandomYaw = FMath::FRandRange(RecoilYawMin, RecoilYawMax);
+	AddControllerPitchInput(-RecoilPitch * RecoilMultiplier);
+
+	const float RandomYaw = FMath::FRandRange(RecoilYawMin, RecoilYawMax) * RecoilMultiplier;
 	AddControllerYawInput(RandomYaw);
 }
 
@@ -863,16 +972,25 @@ void APGCharacter::ApplyWeaponVisualRecoil()
 		return;
 	}
 
-	const FVector RecoilLocation = WeaponRestLocation + FVector(
-		WeaponVisualKickBack,
+	const bool bUseADS = bIsAiming;
+	const float VisualRecoilMultiplier = bUseADS ? 0.25f : 1.0f;
+
+	const FVector BaseLocation = bUseADS ? WeaponAimLocation : WeaponRestLocation;
+	const FRotator BaseRotation = bUseADS ? WeaponAimRotation : WeaponRestRotation;
+
+	const FVector RecoilLocation = BaseLocation + FVector(
+		WeaponVisualKickBack * VisualRecoilMultiplier,
 		0.0f,
-		WeaponVisualKickUp
+		WeaponVisualKickUp * VisualRecoilMultiplier
 	);
 
-	const float RandomYaw = FMath::FRandRange(-WeaponVisualYawKick, WeaponVisualYawKick);
+	const float RandomYaw = FMath::FRandRange(
+		-WeaponVisualYawKick,
+		WeaponVisualYawKick
+	) * VisualRecoilMultiplier;
 
-	const FRotator RecoilRotation = WeaponRestRotation + FRotator(
-		WeaponVisualPitchKick,
+	const FRotator RecoilRotation = BaseRotation + FRotator(
+		WeaponVisualPitchKick * VisualRecoilMultiplier,
 		RandomYaw,
 		0.0f
 	);
