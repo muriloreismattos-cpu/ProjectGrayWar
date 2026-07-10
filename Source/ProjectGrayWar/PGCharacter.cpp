@@ -87,6 +87,10 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.AirSpreadPenaltyDegrees = 3.0f;
 	CurrentWeaponConfig.AimMovementSpreadMultiplier = 0.35f;
 
+	CurrentWeaponConfig.CrosshairMinScale = 1.0f;
+	CurrentWeaponConfig.CrosshairMaxScale = 1.95f;
+	CurrentWeaponConfig.CrosshairSpreadScaleMultiplier = 0.17f;
+
 	// Spread bloom da MP7
 	// Quanto mais segura o tiro, mais a precisão abre temporariamente.
 	CurrentWeaponConfig.SpreadIncreasePerShot = 0.18f;
@@ -135,6 +139,12 @@ APGCharacter::APGCharacter()
 	MoveSpreadPenaltyDegrees = 0.85f;
 	AirSpreadPenaltyDegrees = 2.5f;
 	AimMovementSpreadMultiplier = 0.35f;
+
+	CrosshairMinScale = 1.0f;
+	CrosshairMaxScale = 1.85f;
+	CrosshairSpreadScaleMultiplier = 0.16f;
+	CurrentCrosshairScale = 1.0f;
+	CrosshairInterpSpeed = 14.0f;
 
 	CurrentSpreadBloomDegrees = 0.0f;
 	SpreadIncreasePerShot = 0.18f;
@@ -307,6 +317,9 @@ APGCharacter::APGCharacter()
 	// Hitmarker UI
 	HitMarkerWidget = nullptr;
 	HitMarkerDisplayTime = 0.08f;
+	HeadshotHitMarkerDisplayTime = 0.13f;
+	NormalHitMarkerScale = 1.0f;
+	HeadshotHitMarkerScale = 1.45f;
 
 	static ConstructorHelpers::FClassFinder<UUserWidget> HitMarkerWidgetObj(
 		TEXT("/Game/UI/WBP_HitMarker")
@@ -682,6 +695,7 @@ void APGCharacter::Tick(float DeltaTime)
 
 	UpdateFireCameraShake(DeltaTime);
 	UpdateSpreadBloom(DeltaTime);
+	UpdateCrosshairVisual(DeltaTime);
 
 	// Suaviza o sway da arma baseado no movimento do mouse.
 	WeaponSwayCurrentYaw = FMath::FInterpTo(
@@ -1347,7 +1361,7 @@ void APGCharacter::Fire()
 
 				if (DamageApplied > 0.0f)
 				{
-					ShowHitMarker();
+					ShowHitMarker(bHeadshot);
 				}
 			}
 		}
@@ -1391,6 +1405,87 @@ float APGCharacter::CalculateWeaponDamageByDistance(float Distance) const
 	);
 
 	return FMath::Lerp(WeaponDamage, MinimumWeaponDamage, Alpha);
+}
+
+float APGCharacter::CalculateCurrentSpreadDegreesForCrosshair() const
+{
+	float ResultSpreadDegrees = HipFireSpreadDegrees;
+
+	if (bIsAiming)
+	{
+		ResultSpreadDegrees = AimSpreadDegrees;
+	}
+	else if (bIsSprinting)
+	{
+		ResultSpreadDegrees = SprintSpreadDegrees;
+	}
+
+	const bool bIsOnGround =
+		GetCharacterMovement() &&
+		GetCharacterMovement()->IsMovingOnGround();
+
+	const float HorizontalSpeed = GetVelocity().Size2D();
+	const bool bIsMovingOnGround = bIsOnGround && HorizontalSpeed > 15.0f;
+	const bool bIsInAir = !bIsOnGround;
+
+	if (bIsInAir)
+	{
+		ResultSpreadDegrees += AirSpreadPenaltyDegrees;
+	}
+	else if (bIsMovingOnGround)
+	{
+		const float MovementSpreadMultiplier = bIsAiming ? AimMovementSpreadMultiplier : 1.0f;
+		ResultSpreadDegrees += MoveSpreadPenaltyDegrees * MovementSpreadMultiplier;
+	}
+
+	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
+	ResultSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
+
+	return FMath::Max(0.0f, ResultSpreadDegrees);
+}
+
+void APGCharacter::UpdateCrosshairVisual(float DeltaTime)
+{
+	if (!CrosshairWidget)
+	{
+		return;
+	}
+
+	const bool bShouldShowCrosshair =
+		!bIsAiming &&
+		!bIsSprinting &&
+		!bIsReloading &&
+		!bIsSwitchingWeapon;
+
+	if (!bShouldShowCrosshair)
+	{
+		CurrentCrosshairScale = FMath::FInterpTo(
+			CurrentCrosshairScale,
+			CrosshairMinScale,
+			DeltaTime,
+			CrosshairInterpSpeed
+		);
+
+		CrosshairWidget->SetRenderScale(FVector2D(CurrentCrosshairScale, CurrentCrosshairScale));
+		return;
+	}
+
+	const float VisualSpread = CalculateCurrentSpreadDegreesForCrosshair();
+
+	const float TargetCrosshairScale = FMath::Clamp(
+		CrosshairMinScale + VisualSpread * CrosshairSpreadScaleMultiplier,
+		CrosshairMinScale,
+		CrosshairMaxScale
+	);
+
+	CurrentCrosshairScale = FMath::FInterpTo(
+		CurrentCrosshairScale,
+		TargetCrosshairScale,
+		DeltaTime,
+		CrosshairInterpSpeed
+	);
+
+	CrosshairWidget->SetRenderScale(FVector2D(CurrentCrosshairScale, CurrentCrosshairScale));
 }
 
 void APGCharacter::UpdateSpreadBloom(float DeltaTime)
@@ -1525,6 +1620,10 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.AirSpreadPenaltyDegrees = 3.0f;
 	MP7Config.AimMovementSpreadMultiplier = 0.35f;
 
+	MP7Config.CrosshairMinScale = 1.0f;
+	MP7Config.CrosshairMaxScale = 1.95f;
+	MP7Config.CrosshairSpreadScaleMultiplier = 0.17f;
+
 	MP7Config.SpreadIncreasePerShot = 0.18f;
 	MP7Config.MaxSpreadBloomDegrees = 3.0f;
 	MP7Config.SpreadRecoverySpeed = 5.5f;
@@ -1583,6 +1682,10 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.MoveSpreadPenaltyDegrees = 0.55f;
 	RifleConfig.AirSpreadPenaltyDegrees = 2.0f;
 	RifleConfig.AimMovementSpreadMultiplier = 0.25f;
+
+	RifleConfig.CrosshairMinScale = 0.92f;
+	RifleConfig.CrosshairMaxScale = 1.45f;
+	RifleConfig.CrosshairSpreadScaleMultiplier = 0.12f;
 
 	RifleConfig.SpreadIncreasePerShot = 0.08f;
 	RifleConfig.MaxSpreadBloomDegrees = 1.15f;
@@ -1897,6 +2000,10 @@ void APGCharacter::ApplyWeaponConfig()
 	MoveSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.MoveSpreadPenaltyDegrees);
 	AirSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.AirSpreadPenaltyDegrees);
 	AimMovementSpreadMultiplier = FMath::Clamp(CurrentWeaponConfig.AimMovementSpreadMultiplier, 0.0f, 1.0f);
+
+	CrosshairMinScale = FMath::Max(0.01f, CurrentWeaponConfig.CrosshairMinScale);
+	CrosshairMaxScale = FMath::Max(CrosshairMinScale, CurrentWeaponConfig.CrosshairMaxScale);
+	CrosshairSpreadScaleMultiplier = FMath::Max(0.0f, CurrentWeaponConfig.CrosshairSpreadScaleMultiplier);
 
 	SpreadIncreasePerShot = FMath::Max(0.0f, CurrentWeaponConfig.SpreadIncreasePerShot);
 	MaxSpreadBloomDegrees = FMath::Max(0.0f, CurrentWeaponConfig.MaxSpreadBloomDegrees);
@@ -2229,12 +2336,16 @@ void APGCharacter::SetCrosshairVisible(bool bVisible)
 
 void APGCharacter::UpdateCrosshairVisibility()
 {
-	const bool bShouldShowCrosshair = !bIsAiming && !bIsSprinting && !bIsSwitchingWeapon;
+	const bool bShouldShowCrosshair =
+		!bIsAiming &&
+		!bIsSprinting &&
+		!bIsReloading &&
+		!bIsSwitchingWeapon;
 
 	SetCrosshairVisible(bShouldShowCrosshair);
 }
 
-void APGCharacter::ShowHitMarker()
+void APGCharacter::ShowHitMarker(bool bHeadshot)
 {
 	if (!HitMarkerWidget || !GetWorld())
 	{
@@ -2243,14 +2354,20 @@ void APGCharacter::ShowHitMarker()
 
 	HitMarkerWidget->SetVisibility(ESlateVisibility::Visible);
 
+	const float TargetScale = bHeadshot ? HeadshotHitMarkerScale : NormalHitMarkerScale;
+	HitMarkerWidget->SetRenderScale(FVector2D(TargetScale, TargetScale));
+
 	if (HitMarkerSound && FirstPersonCamera)
 	{
+		const float SoundPitch = bHeadshot ? 1.22f : 1.0f;
+		const float SoundVolume = bHeadshot ? 1.15f : 1.0f;
+
 		UGameplayStatics::PlaySoundAtLocation(
 			this,
 			HitMarkerSound,
 			FirstPersonCamera->GetComponentLocation(),
-			1.0f,
-			1.0f
+			SoundVolume,
+			SoundPitch
 		);
 	}
 
@@ -2260,7 +2377,7 @@ void APGCharacter::ShowHitMarker()
 		HitMarkerTimerHandle,
 		this,
 		&APGCharacter::HideHitMarker,
-		HitMarkerDisplayTime,
+		bHeadshot ? HeadshotHitMarkerDisplayTime : HitMarkerDisplayTime,
 		false
 	);
 }
@@ -2269,6 +2386,7 @@ void APGCharacter::HideHitMarker()
 {
 	if (HitMarkerWidget)
 	{
+		HitMarkerWidget->SetRenderScale(FVector2D(NormalHitMarkerScale, NormalHitMarkerScale));
 		HitMarkerWidget->SetVisibility(ESlateVisibility::Hidden);
 	}
 }

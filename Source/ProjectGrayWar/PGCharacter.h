@@ -105,6 +105,15 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Movement Accuracy")
 	float AimMovementSpreadMultiplier = 0.35f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Crosshair")
+	float CrosshairMinScale = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Crosshair")
+	float CrosshairMaxScale = 1.85f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Crosshair")
+	float CrosshairSpreadScaleMultiplier = 0.16f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Spread Bloom")
 	float SpreadIncreasePerShot = 0.18f;
 
@@ -332,6 +341,13 @@ private:
 	float AirSpreadPenaltyDegrees;
 	float AimMovementSpreadMultiplier;
 
+	// Crosshair runtime values
+	float CrosshairMinScale;
+	float CrosshairMaxScale;
+	float CrosshairSpreadScaleMultiplier;
+	float CurrentCrosshairScale;
+	float CrosshairInterpSpeed;
+
 	// Spread bloom runtime values
 	float CurrentSpreadBloomDegrees;
 	float SpreadIncreasePerShot;
@@ -464,6 +480,9 @@ private:
 
 	FTimerHandle HitMarkerTimerHandle;
 	float HitMarkerDisplayTime;
+	float HeadshotHitMarkerDisplayTime;
+	float NormalHitMarkerScale;
+	float HeadshotHitMarkerScale;
 
 	// Input functions
 	void Move(const FInputActionValue& Value);
@@ -485,6 +504,8 @@ private:
 	void FireAfterSprintOutDelay();
 	float CalculateWeaponDamageByDistance(float Distance) const;
 	void UpdateSpreadBloom(float DeltaTime);
+	float CalculateCurrentSpreadDegreesForCrosshair() const;
+	void UpdateCrosshairVisual(float DeltaTime);
 
 	void InitializeWeaponInventory();
 
@@ -523,7 +544,7 @@ private:
 	void UpdateCrosshairVisibility();
 
 	// Hitmarker functions
-	void ShowHitMarker();
+	void ShowHitMarker(bool bHeadshot);
 	void HideHitMarker();
 
 	// Impact functions
