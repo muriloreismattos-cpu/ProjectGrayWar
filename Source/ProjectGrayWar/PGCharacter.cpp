@@ -62,6 +62,12 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.AimSpreadDegrees = 0.05f;
 	CurrentWeaponConfig.SprintSpreadDegrees = 5.0f;
 
+	// Spread bloom da MP7
+	// Quanto mais segura o tiro, mais a precisão abre temporariamente.
+	CurrentWeaponConfig.SpreadIncreasePerShot = 0.18f;
+	CurrentWeaponConfig.MaxSpreadBloomDegrees = 3.0f;
+	CurrentWeaponConfig.SpreadRecoverySpeed = 5.5f;
+
 	// Recoil visual e de câmera da MP7
 	CurrentWeaponConfig.CameraRecoilPitch = 0.38f;
 	CurrentWeaponConfig.CameraRecoilYawMin = -0.13f;
@@ -100,6 +106,11 @@ APGCharacter::APGCharacter()
 	bIsSwitchingWeapon = false;
 	WeaponSwitchDuration = 0.45f;
 	WeaponSwitchStartTime = 0.0f;
+
+	CurrentSpreadBloomDegrees = 0.0f;
+	SpreadIncreasePerShot = 0.18f;
+	MaxSpreadBloomDegrees = 3.0f;
+	SpreadRecoverySpeed = 5.5f;
 
 	// Magazine reload visual animation
 	ReloadStartTime = 0.0f;
@@ -641,6 +652,7 @@ void APGCharacter::Tick(float DeltaTime)
 	}
 
 	UpdateFireCameraShake(DeltaTime);
+	UpdateSpreadBloom(DeltaTime);
 
 	// Suaviza o sway da arma baseado no movimento do mouse.
 	WeaponSwayCurrentYaw = FMath::FInterpTo(
@@ -1103,6 +1115,9 @@ void APGCharacter::Fire()
 		CurrentSpreadDegrees = SprintSpreadDegrees;
 	}
 
+	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
+	CurrentSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
+
 	const float CurrentSpreadRadians = FMath::DegreesToRadians(CurrentSpreadDegrees);
 	const FVector BaseShotDirection = FirstPersonCamera->GetForwardVector();
 
@@ -1212,8 +1227,29 @@ void APGCharacter::Fire()
 		}
 	}
 
+	CurrentSpreadBloomDegrees = FMath::Min(
+		MaxSpreadBloomDegrees,
+		CurrentSpreadBloomDegrees + SpreadIncreasePerShot
+	);
+
 	ApplyRecoil();
 	ApplyWeaponVisualRecoil();
+}
+
+void APGCharacter::UpdateSpreadBloom(float DeltaTime)
+{
+	if (CurrentSpreadBloomDegrees <= 0.0f)
+	{
+		CurrentSpreadBloomDegrees = 0.0f;
+		return;
+	}
+
+	const float RecoveryAmount = SpreadRecoverySpeed * DeltaTime;
+
+	CurrentSpreadBloomDegrees = FMath::Max(
+		0.0f,
+		CurrentSpreadBloomDegrees - RecoveryAmount
+	);
 }
 
 void APGCharacter::UpdateMagazineVisualReload(float DeltaTime)
@@ -1313,6 +1349,10 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.AimSpreadDegrees = 0.05f;
 	MP7Config.SprintSpreadDegrees = 5.0f;
 
+	MP7Config.SpreadIncreasePerShot = 0.18f;
+	MP7Config.MaxSpreadBloomDegrees = 3.0f;
+	MP7Config.SpreadRecoverySpeed = 5.5f;
+
 	MP7Config.CameraRecoilPitch = 0.38f;
 	MP7Config.CameraRecoilYawMin = -0.13f;
 	MP7Config.CameraRecoilYawMax = 0.13f;
@@ -1348,6 +1388,10 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.HipFireSpreadDegrees = 1.35f;
 	RifleConfig.AimSpreadDegrees = 0.025f;
 	RifleConfig.SprintSpreadDegrees = 4.0f;
+
+	RifleConfig.SpreadIncreasePerShot = 0.08f;
+	RifleConfig.MaxSpreadBloomDegrees = 1.15f;
+	RifleConfig.SpreadRecoverySpeed = 6.5f;
 
 	RifleConfig.CameraRecoilPitch = 0.68f;
 	RifleConfig.CameraRecoilYawMin = -0.22f;
@@ -1484,6 +1528,7 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 	bIsAiming = false;
 	bIsSprinting = false;
 	CurrentFireCameraShakeTime = 0.0f;
+	CurrentSpreadBloomDegrees = 0.0f;
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
@@ -1526,6 +1571,7 @@ void APGCharacter::FinishWeaponSwitch()
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
+	CurrentSpreadBloomDegrees = 0.0f;
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
@@ -1607,6 +1653,10 @@ void APGCharacter::ApplyWeaponConfig()
 	AimSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.AimSpreadDegrees);
 	SprintSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.SprintSpreadDegrees);
 
+	SpreadIncreasePerShot = FMath::Max(0.0f, CurrentWeaponConfig.SpreadIncreasePerShot);
+	MaxSpreadBloomDegrees = FMath::Max(0.0f, CurrentWeaponConfig.MaxSpreadBloomDegrees);
+	SpreadRecoverySpeed = FMath::Max(0.0f, CurrentWeaponConfig.SpreadRecoverySpeed);
+
 	RecoilPitch = FMath::Max(0.0f, CurrentWeaponConfig.CameraRecoilPitch);
 	RecoilYawMin = CurrentWeaponConfig.CameraRecoilYawMin;
 	RecoilYawMax = CurrentWeaponConfig.CameraRecoilYawMax;
@@ -1635,7 +1685,7 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
@@ -1643,6 +1693,7 @@ void APGCharacter::ApplyWeaponConfig()
 		MaxAmmoInMagazine,
 		ReserveAmmo,
 		RecoilPitch,
+		MaxSpreadBloomDegrees,
 		CurrentFireSoundPitch
 	);
 }

@@ -57,6 +57,15 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float SprintSpreadDegrees = 5.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Spread Bloom")
+	float SpreadIncreasePerShot = 0.18f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Spread Bloom")
+	float MaxSpreadBloomDegrees = 3.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Spread Bloom")
+	float SpreadRecoverySpeed = 5.5f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
 	float CameraRecoilPitch = 0.45f;
 
@@ -266,6 +275,12 @@ private:
 	float AimSpreadDegrees;
 	float SprintSpreadDegrees;
 
+	// Spread bloom runtime values
+	float CurrentSpreadBloomDegrees;
+	float SpreadIncreasePerShot;
+	float MaxSpreadBloomDegrees;
+	float SpreadRecoverySpeed;
+
 	// Damage runtime values
 	float WeaponDamage;
 	float HeadshotMultiplier;
@@ -404,6 +419,7 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+	void UpdateSpreadBloom(float DeltaTime);
 
 	void InitializeWeaponInventory();
 
