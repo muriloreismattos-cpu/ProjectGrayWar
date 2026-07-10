@@ -53,6 +53,8 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.MagazineSize = 30;
 	CurrentWeaponConfig.InitialReserveAmmo = 90;
 	CurrentWeaponConfig.ReloadDuration = 2.2f;
+	CurrentWeaponConfig.TacticalReloadDuration = 1.8f;
+	CurrentWeaponConfig.EmptyReloadDuration = 2.35f;
 
 	CurrentWeaponConfig.Damage = 34.0f;
 	CurrentWeaponConfig.MinimumDamage = 18.0f;
@@ -64,6 +66,11 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.HipFireSpreadDegrees = 2.0f;
 	CurrentWeaponConfig.AimSpreadDegrees = 0.05f;
 	CurrentWeaponConfig.SprintSpreadDegrees = 5.0f;
+
+	// Penalidade de precisão em movimento / no ar
+	CurrentWeaponConfig.MoveSpreadPenaltyDegrees = 0.95f;
+	CurrentWeaponConfig.AirSpreadPenaltyDegrees = 3.0f;
+	CurrentWeaponConfig.AimMovementSpreadMultiplier = 0.35f;
 
 	// Spread bloom da MP7
 	// Quanto mais segura o tiro, mais a precisão abre temporariamente.
@@ -109,6 +116,10 @@ APGCharacter::APGCharacter()
 	bIsSwitchingWeapon = false;
 	WeaponSwitchDuration = 0.45f;
 	WeaponSwitchStartTime = 0.0f;
+
+	MoveSpreadPenaltyDegrees = 0.85f;
+	AirSpreadPenaltyDegrees = 2.5f;
+	AimMovementSpreadMultiplier = 0.35f;
 
 	CurrentSpreadBloomDegrees = 0.0f;
 	SpreadIncreasePerShot = 0.18f;
@@ -1122,6 +1133,24 @@ void APGCharacter::Fire()
 		CurrentSpreadDegrees = SprintSpreadDegrees;
 	}
 
+	const bool bIsOnGround =
+		GetCharacterMovement() &&
+		GetCharacterMovement()->IsMovingOnGround();
+
+	const float HorizontalSpeed = GetVelocity().Size2D();
+	const bool bIsMovingOnGround = bIsOnGround && HorizontalSpeed > 15.0f;
+	const bool bIsInAir = !bIsOnGround;
+
+	if (bIsInAir)
+	{
+		CurrentSpreadDegrees += AirSpreadPenaltyDegrees;
+	}
+	else if (bIsMovingOnGround)
+	{
+		const float MovementSpreadMultiplier = bIsAiming ? AimMovementSpreadMultiplier : 1.0f;
+		CurrentSpreadDegrees += MoveSpreadPenaltyDegrees * MovementSpreadMultiplier;
+	}
+
 	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
 	CurrentSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
 
@@ -1374,6 +1403,8 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.MagazineSize = 30;
 	MP7Config.InitialReserveAmmo = 90;
 	MP7Config.ReloadDuration = 2.2f;
+	MP7Config.TacticalReloadDuration = 1.8f;
+	MP7Config.EmptyReloadDuration = 2.35f;
 
 	MP7Config.Damage = 34.0f;
 	MP7Config.MinimumDamage = 18.0f;
@@ -1384,6 +1415,10 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.HipFireSpreadDegrees = 2.0f;
 	MP7Config.AimSpreadDegrees = 0.05f;
 	MP7Config.SprintSpreadDegrees = 5.0f;
+
+	MP7Config.MoveSpreadPenaltyDegrees = 0.95f;
+	MP7Config.AirSpreadPenaltyDegrees = 3.0f;
+	MP7Config.AimMovementSpreadMultiplier = 0.35f;
 
 	MP7Config.SpreadIncreasePerShot = 0.18f;
 	MP7Config.MaxSpreadBloomDegrees = 3.0f;
@@ -1417,6 +1452,8 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.MagazineSize = 25;
 	RifleConfig.InitialReserveAmmo = 75;
 	RifleConfig.ReloadDuration = 2.45f;
+	RifleConfig.TacticalReloadDuration = 2.05f;
+	RifleConfig.EmptyReloadDuration = 2.75f;
 
 	RifleConfig.Damage = 42.0f;
 	RifleConfig.MinimumDamage = 28.0f;
@@ -1427,6 +1464,10 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.HipFireSpreadDegrees = 1.35f;
 	RifleConfig.AimSpreadDegrees = 0.025f;
 	RifleConfig.SprintSpreadDegrees = 4.0f;
+
+	RifleConfig.MoveSpreadPenaltyDegrees = 0.55f;
+	RifleConfig.AirSpreadPenaltyDegrees = 2.0f;
+	RifleConfig.AimMovementSpreadMultiplier = 0.25f;
 
 	RifleConfig.SpreadIncreasePerShot = 0.08f;
 	RifleConfig.MaxSpreadBloomDegrees = 1.15f;
@@ -1591,6 +1632,7 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 
 	bIsSwitchingWeapon = true;
 	bIsReloading = false;
+	bIsEmptyReload = false;
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
@@ -1635,6 +1677,7 @@ void APGCharacter::FinishWeaponSwitch()
 
 	bIsSwitchingWeapon = false;
 	bIsReloading = false;
+	bIsEmptyReload = false;
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
@@ -1711,6 +1754,8 @@ void APGCharacter::ApplyWeaponConfig()
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
 	ReserveAmmo = FMath::Max(0, CurrentWeaponConfig.InitialReserveAmmo);
 
+	TacticalReloadDuration = FMath::Max(0.01f, CurrentWeaponConfig.TacticalReloadDuration);
+	EmptyReloadDuration = FMath::Max(TacticalReloadDuration, CurrentWeaponConfig.EmptyReloadDuration);
 	ReloadDuration = FMath::Max(0.01f, CurrentWeaponConfig.ReloadDuration);
 
 	WeaponDamage = FMath::Max(0.0f, CurrentWeaponConfig.Damage);
@@ -1722,6 +1767,9 @@ void APGCharacter::ApplyWeaponConfig()
 	HipFireSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.HipFireSpreadDegrees);
 	AimSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.AimSpreadDegrees);
 	SprintSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.SprintSpreadDegrees);
+	MoveSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.MoveSpreadPenaltyDegrees);
+	AirSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.AirSpreadPenaltyDegrees);
+	AimMovementSpreadMultiplier = FMath::Clamp(CurrentWeaponConfig.AimMovementSpreadMultiplier, 0.0f, 1.0f);
 
 	SpreadIncreasePerShot = FMath::Max(0.0f, CurrentWeaponConfig.SpreadIncreasePerShot);
 	MaxSpreadBloomDegrees = FMath::Max(0.0f, CurrentWeaponConfig.MaxSpreadBloomDegrees);
@@ -1755,7 +1803,7 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Reload: %.2f/%.2f | RecoilPitch: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
@@ -1763,7 +1811,10 @@ void APGCharacter::ApplyWeaponConfig()
 		FireRate,
 		MaxAmmoInMagazine,
 		ReserveAmmo,
+		TacticalReloadDuration,
+		EmptyReloadDuration,
 		RecoilPitch,
+		MoveSpreadPenaltyDegrees,
 		MaxSpreadBloomDegrees,
 		CurrentFireSoundPitch
 	);
@@ -1788,6 +1839,9 @@ void APGCharacter::StartReload()
 		return;
 	}
 
+	bIsEmptyReload = CurrentAmmoInMagazine <= 0;
+	ReloadDuration = bIsEmptyReload ? EmptyReloadDuration : TacticalReloadDuration;
+
 	bIsAiming = false;
 	bIsSprinting = false;
 	bIsReloading = true;
@@ -1803,7 +1857,14 @@ void APGCharacter::StartReload()
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	UpdateTargetFOV();
 
-	UE_LOG(LogTemp, Warning, TEXT("Reloading..."));
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("%s reload... Duration: %.2f"),
+		bIsEmptyReload ? TEXT("Empty") : TEXT("Tactical"),
+		ReloadDuration
+	);
+
 	SetReloadHUDVisible(true);
 	PlayReloadSound();
 
@@ -1816,6 +1877,7 @@ void APGCharacter::StartReload()
 	);
 }
 
+
 void APGCharacter::FinishReload()
 {
 	const int32 AmmoNeeded = MaxAmmoInMagazine - CurrentAmmoInMagazine;
@@ -1825,6 +1887,7 @@ void APGCharacter::FinishReload()
 	ReserveAmmo -= AmmoToLoad;
 
 	bIsReloading = false;
+	bIsEmptyReload = false;
 
 	UE_LOG(LogTemp, Warning, TEXT("Reload complete. Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
 
@@ -2008,6 +2071,15 @@ void APGCharacter::SetReloadHUDVisible(bool bVisible)
 {
 	if (ReloadText)
 	{
+		if (bVisible)
+		{
+			const FString ReloadString = bIsEmptyReload
+				? FString(TEXT("Empty Reloading..."))
+				: FString(TEXT("Reloading..."));
+
+			ReloadText->SetText(FText::FromString(ReloadString));
+		}
+
 		ReloadText->SetVisibility(bVisible ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
 	}
 }

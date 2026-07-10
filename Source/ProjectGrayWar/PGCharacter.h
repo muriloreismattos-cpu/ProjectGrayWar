@@ -42,6 +42,12 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float ReloadDuration = 2.2f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Reload")
+	float TacticalReloadDuration = 1.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Reload")
+	float EmptyReloadDuration = 2.35f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float Damage = 34.0f;
 
@@ -65,6 +71,15 @@ struct FPGWeaponConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float SprintSpreadDegrees = 5.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Movement Accuracy")
+	float MoveSpreadPenaltyDegrees = 0.85f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Movement Accuracy")
+	float AirSpreadPenaltyDegrees = 2.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Movement Accuracy")
+	float AimMovementSpreadMultiplier = 0.35f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Spread Bloom")
 	float SpreadIncreasePerShot = 0.18f;
@@ -283,6 +298,9 @@ private:
 	float HipFireSpreadDegrees;
 	float AimSpreadDegrees;
 	float SprintSpreadDegrees;
+	float MoveSpreadPenaltyDegrees;
+	float AirSpreadPenaltyDegrees;
+	float AimMovementSpreadMultiplier;
 
 	// Spread bloom runtime values
 	float CurrentSpreadBloomDegrees;
@@ -303,7 +321,10 @@ private:
 	int32 ReserveAmmo;
 
 	float ReloadDuration;
+	float TacticalReloadDuration;
+	float EmptyReloadDuration;
 	bool bIsReloading;
+	bool bIsEmptyReload;
 
 	FTimerHandle ReloadTimerHandle;
 
