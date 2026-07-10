@@ -79,6 +79,12 @@ APGCharacter::APGCharacter()
 	bIsAiming = false;
 	bIsReloading = false;
 
+	// Weapon switch state
+	PendingWeaponConfig = CurrentWeaponConfig;
+	bIsSwitchingWeapon = false;
+	WeaponSwitchDuration = 0.45f;
+	WeaponSwitchStartTime = 0.0f;
+
 	// Magazine reload visual animation
 	ReloadStartTime = 0.0f;
 
@@ -189,10 +195,15 @@ APGCharacter::APGCharacter()
 	WeaponSprintLocation = FVector(20.0f, -4.0f, -36.0f);
 	WeaponSprintRotation = FRotator(8.0f, 78.0f, -18.0f);
 
+	// Posição visual da arma durante troca de arma
+	WeaponSwitchLocation = FVector(18.0f, 20.0f, -55.0f);
+	WeaponSwitchRotation = FRotator(-18.0f, 105.0f, 10.0f);
+
 	WeaponVisualReturnSpeed = 18.0f;
 	WeaponReloadInterpSpeed = 8.0f;
 	WeaponAimInterpSpeed = 14.0f;
 	WeaponSprintInterpSpeed = 10.0f;
+	WeaponSwitchInterpSpeed = 12.0f;
 	WeaponVisualKickBack = -4.0f;
 	WeaponVisualKickUp = 2.0f;
 	WeaponVisualPitchKick = -2.0f;
@@ -643,7 +654,13 @@ void APGCharacter::Tick(float DeltaTime)
 		FRotator TargetWeaponRotation = WeaponRestRotation;
 		float CurrentInterpSpeed = WeaponVisualReturnSpeed;
 
-		if (bIsReloading)
+		if (bIsSwitchingWeapon)
+		{
+			TargetWeaponLocation = WeaponSwitchLocation;
+			TargetWeaponRotation = WeaponSwitchRotation;
+			CurrentInterpSpeed = WeaponSwitchInterpSpeed;
+		}
+		else if (bIsReloading)
 		{
 			TargetWeaponLocation = WeaponReloadLocation;
 			TargetWeaponRotation = WeaponReloadRotation;
@@ -875,7 +892,7 @@ void APGCharacter::StopJump()
 
 void APGCharacter::StartSprint()
 {
-	if (bIsAiming || bIsReloading || bIsFiring)
+	if (bIsAiming || bIsReloading || bIsFiring || bIsSwitchingWeapon)
 	{
 		return;
 	}
@@ -906,7 +923,7 @@ void APGCharacter::StopSprint()
 
 void APGCharacter::StartAim()
 {
-	if (bIsReloading)
+	if (bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
 	}
@@ -953,7 +970,7 @@ void APGCharacter::UpdateTargetFOV()
 
 void APGCharacter::StartFire()
 {
-	if (bIsReloading)
+	if (bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
 	}
@@ -978,7 +995,7 @@ void APGCharacter::StopFire()
 
 void APGCharacter::TryFire()
 {
-	if (!GetWorld() || bIsReloading)
+	if (!GetWorld() || bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
 	}
@@ -1010,7 +1027,7 @@ void APGCharacter::TryFire()
 
 void APGCharacter::Fire()
 {
-	if (!FirstPersonCamera || !GetWorld() || bIsReloading)
+	if (!FirstPersonCamera || !GetWorld() || bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
 	}
@@ -1300,16 +1317,30 @@ void APGCharacter::EquipRifleTest()
 
 void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 {
+	if (NewWeaponConfig.WeaponName == CurrentWeaponConfig.WeaponName && !bIsSwitchingWeapon)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Weapon already equipped: %s"),
+			*CurrentWeaponConfig.WeaponName
+		);
+		return;
+	}
+
 	// Save current weapon ammo before changing weapon.
 	SaveCurrentWeaponAmmo();
 
 	if (GetWorld())
 	{
 		GetWorldTimerManager().ClearTimer(ReloadTimerHandle);
+		GetWorldTimerManager().ClearTimer(WeaponSwitchTimerHandle);
+		WeaponSwitchStartTime = GetWorld()->GetTimeSeconds();
 	}
 
-	CurrentWeaponConfig = NewWeaponConfig;
+	PendingWeaponConfig = NewWeaponConfig;
 
+	bIsSwitchingWeapon = true;
 	bIsReloading = false;
 	bIsFiring = false;
 	bIsAiming = false;
@@ -1317,8 +1348,47 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
+	SetReloadHUDVisible(false);
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Switching weapon to: %s"),
+		*PendingWeaponConfig.WeaponName
+	);
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().SetTimer(
+			WeaponSwitchTimerHandle,
+			this,
+			&APGCharacter::FinishWeaponSwitch,
+			WeaponSwitchDuration,
+			false
+		);
+	}
+	else
+	{
+		FinishWeaponSwitch();
+	}
+}
+
+void APGCharacter::FinishWeaponSwitch()
+{
+	CurrentWeaponConfig = PendingWeaponConfig;
+
 	ApplyWeaponConfig();
 	RestoreCurrentWeaponAmmoOrInitialize();
+
+	bIsSwitchingWeapon = false;
+	bIsReloading = false;
+	bIsFiring = false;
+	bIsAiming = false;
+	bIsSprinting = false;
+
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
 	LastFireTime = -TimeBetweenShots;
 
@@ -1421,7 +1491,7 @@ void APGCharacter::ApplyWeaponConfig()
 
 void APGCharacter::StartReload()
 {
-	if (bIsReloading)
+	if (bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
 	}
@@ -1497,7 +1567,7 @@ void APGCharacter::ApplyRecoil()
 
 void APGCharacter::ApplyWeaponVisualRecoil()
 {
-	if (!WeaponMesh || bIsReloading)
+	if (!WeaponMesh || bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
 	}
@@ -1633,8 +1703,13 @@ void APGCharacter::UpdateAmmoHUD()
 {
 	if (AmmoText)
 	{
+		const FString WeaponNameString = CurrentWeaponConfig.WeaponName.IsEmpty()
+			? FString(TEXT("Weapon"))
+			: CurrentWeaponConfig.WeaponName;
+
 		const FString AmmoString = FString::Printf(
-			TEXT("%d / %d"),
+			TEXT("%s\n%d / %d"),
+			*WeaponNameString,
 			CurrentAmmoInMagazine,
 			ReserveAmmo
 		);
@@ -1661,7 +1736,7 @@ void APGCharacter::SetCrosshairVisible(bool bVisible)
 
 void APGCharacter::UpdateCrosshairVisibility()
 {
-	const bool bShouldShowCrosshair = !bIsAiming && !bIsSprinting;
+	const bool bShouldShowCrosshair = !bIsAiming && !bIsSprinting && !bIsSwitchingWeapon;
 
 	SetCrosshairVisible(bShouldShowCrosshair);
 }

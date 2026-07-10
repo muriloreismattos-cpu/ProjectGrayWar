@@ -193,6 +193,15 @@ private:
 	TMap<FString, int32> SavedMagazineAmmoByWeapon;
 	TMap<FString, int32> SavedReserveAmmoByWeapon;
 
+	// Weapon switch state
+	FPGWeaponConfig PendingWeaponConfig;
+
+	bool bIsSwitchingWeapon;
+	float WeaponSwitchDuration;
+	float WeaponSwitchStartTime;
+
+	FTimerHandle WeaponSwitchTimerHandle;
+
 	// Weapon / Fire runtime values
 	float FireRange;
 	float FireRate;
@@ -265,10 +274,14 @@ private:
 	FVector WeaponSprintLocation;
 	FRotator WeaponSprintRotation;
 
+	FVector WeaponSwitchLocation;
+	FRotator WeaponSwitchRotation;
+
 	float WeaponVisualReturnSpeed;
 	float WeaponReloadInterpSpeed;
 	float WeaponAimInterpSpeed;
 	float WeaponSprintInterpSpeed;
+	float WeaponSwitchInterpSpeed;
 
 	float WeaponVisualKickBack;
 	float WeaponVisualKickUp;
@@ -345,6 +358,7 @@ private:
 	void EquipMP7();
 	void EquipRifleTest();
 	void EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig);
+	void FinishWeaponSwitch();
 	void ApplyWeaponConfig();
 	void SaveCurrentWeaponAmmo();
 	void RestoreCurrentWeaponAmmoOrInitialize();
