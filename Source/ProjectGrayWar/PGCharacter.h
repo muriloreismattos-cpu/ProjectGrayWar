@@ -31,6 +31,9 @@ struct FPGWeaponConfig
 	float FireRate = 10.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	bool bAutomaticFire = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	int32 MagazineSize = 30;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
@@ -251,6 +254,7 @@ private:
 	// Weapon / Fire runtime values
 	float FireRange;
 	float FireRate;
+	bool bCurrentWeaponAutomaticFire;
 	float TimeBetweenShots;
 	float LastFireTime;
 	bool bIsFiring;

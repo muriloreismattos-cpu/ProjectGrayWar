@@ -49,6 +49,7 @@ APGCharacter::APGCharacter()
 	// Current weapon config - MP7 for now
 	CurrentWeaponConfig.WeaponName = TEXT("MP7");
 	CurrentWeaponConfig.FireRate = 10.0f;
+	CurrentWeaponConfig.bAutomaticFire = true;
 	CurrentWeaponConfig.MagazineSize = 30;
 	CurrentWeaponConfig.InitialReserveAmmo = 90;
 	CurrentWeaponConfig.ReloadDuration = 2.2f;
@@ -82,6 +83,7 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.FireCameraShakeFrequency = 58.0f;
 
 	FireRange = 10000.0f;
+	bCurrentWeaponAutomaticFire = true;
 	ApplyWeaponConfig();
 
 	CurrentWeaponSlotIndex = 0;
@@ -802,7 +804,7 @@ void APGCharacter::Tick(float DeltaTime)
 
 	UpdateMagazineVisualReload(DeltaTime);
 
-	if (bIsFiring)
+	if (bIsFiring && bCurrentWeaponAutomaticFire)
 	{
 		TryFire();
 	}
@@ -1299,6 +1301,7 @@ void APGCharacter::InitializeWeaponInventory()
 
 	MP7Config.WeaponName = TEXT("MP7");
 	MP7Config.FireRate = 10.0f;
+	MP7Config.bAutomaticFire = true;
 	MP7Config.MagazineSize = 30;
 	MP7Config.InitialReserveAmmo = 90;
 	MP7Config.ReloadDuration = 2.2f;
@@ -1334,6 +1337,7 @@ void APGCharacter::InitializeWeaponInventory()
 
 	RifleConfig.WeaponName = TEXT("Rifle Test");
 	RifleConfig.FireRate = 7.0f;
+	RifleConfig.bAutomaticFire = false;
 	RifleConfig.MagazineSize = 25;
 	RifleConfig.InitialReserveAmmo = 75;
 	RifleConfig.ReloadDuration = 2.45f;
@@ -1587,6 +1591,7 @@ void APGCharacter::RestoreCurrentWeaponAmmoOrInitialize()
 void APGCharacter::ApplyWeaponConfig()
 {
 	FireRate = FMath::Max(0.01f, CurrentWeaponConfig.FireRate);
+	bCurrentWeaponAutomaticFire = CurrentWeaponConfig.bAutomaticFire;
 	TimeBetweenShots = 1.0f / FireRate;
 
 	MaxAmmoInMagazine = FMath::Max(1, CurrentWeaponConfig.MagazineSize);
@@ -1630,8 +1635,9 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
+		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
 		FireRate,
 		MaxAmmoInMagazine,
@@ -1859,10 +1865,15 @@ void APGCharacter::UpdateAmmoHUD()
 			? FString(TEXT("Weapon"))
 			: CurrentWeaponConfig.WeaponName;
 
+		const FString FireModeString = bCurrentWeaponAutomaticFire
+			? FString(TEXT("AUTO"))
+			: FString(TEXT("SEMI"));
+
 		const FString AmmoString = FString::Printf(
-			TEXT("Slot %d - %s\n%d / %d"),
+			TEXT("Slot %d - %s [%s]\n%d / %d"),
 			CurrentWeaponSlotIndex + 1,
 			*WeaponNameString,
+			*FireModeString,
 			CurrentAmmoInMagazine,
 			ReserveAmmo
 		);
