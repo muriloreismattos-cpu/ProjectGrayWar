@@ -54,8 +54,22 @@ APGCharacter::APGCharacter()
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
 	ReserveAmmo = 90;
 
-	ReloadDuration = 1.5f;
+	ReloadDuration = 2.2f;
 	bIsReloading = false;
+
+	// Magazine reload visual animation
+	ReloadStartTime = 0.0f;
+
+	MagazineRestLocation = FVector::ZeroVector;
+
+	// Z negativo geralmente desce o carregador.
+	// Se no teste ele subir, troque para FVector(0.0f, 0.0f, 18.0f).
+	MagazineReloadLocation = FVector(0.0f, 0.0f, -30.0f);
+
+	MagazineDropStartTime = 0.20f;
+	MagazineDropDuration = 0.18f;
+	MagazineInsertStartTime = 0.95f;
+	MagazineInsertDuration = 0.22f;
 
 	// Debug do tiro
 	// false = jogo limpo, sem linhas/pontos de debug
@@ -377,7 +391,7 @@ APGCharacter::APGCharacter()
 		WeaponMagazine->SetStaticMesh(WeaponMagazineObj.Object);
 	}
 
-	WeaponMagazine->SetRelativeLocation(FVector::ZeroVector);
+	WeaponMagazine->SetRelativeLocation(MagazineRestLocation);
 	WeaponMagazine->SetRelativeRotation(FRotator::ZeroRotator);
 	WeaponMagazine->SetRelativeScale3D(FVector(1.0f));
 	WeaponMagazine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -518,6 +532,7 @@ void APGCharacter::BeginPlay()
 	}
 
 	InitializeAmmoHUD();
+	UpdateCrosshairVisibility();
 
 	if (HitMarkerWidgetClass)
 	{
@@ -694,6 +709,8 @@ void APGCharacter::Tick(float DeltaTime)
 		WeaponMesh->SetRelativeRotation(NewWeaponRotation);
 	}
 
+	UpdateMagazineVisualReload(DeltaTime);
+
 	if (bIsFiring)
 	{
 		TryFire();
@@ -811,6 +828,7 @@ void APGCharacter::StartSprint()
 
 	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
 	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
 }
 
 void APGCharacter::StopSprint()
@@ -827,6 +845,7 @@ void APGCharacter::StopSprint()
 	}
 
 	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
 }
 
 void APGCharacter::StartAim()
@@ -841,6 +860,7 @@ void APGCharacter::StartAim()
 
 	GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
 	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
 }
 
 void APGCharacter::StopAim()
@@ -849,6 +869,7 @@ void APGCharacter::StopAim()
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
 }
 
 void APGCharacter::UpdateTargetFOV()
@@ -1036,6 +1057,83 @@ void APGCharacter::Fire()
 	ApplyWeaponVisualRecoil();
 }
 
+void APGCharacter::UpdateMagazineVisualReload(float DeltaTime)
+{
+	if (!WeaponMagazine)
+	{
+		return;
+	}
+
+	if (!bIsReloading || !GetWorld())
+	{
+		const FVector NewMagazineLocation = FMath::VInterpTo(
+			WeaponMagazine->GetRelativeLocation(),
+			MagazineRestLocation,
+			DeltaTime,
+			18.0f
+		);
+
+		WeaponMagazine->SetRelativeLocation(NewMagazineLocation);
+		return;
+	}
+
+	const float ReloadElapsed = GetWorld()->GetTimeSeconds() - ReloadStartTime;
+
+	FVector TargetMagazineLocation = MagazineRestLocation;
+
+	// Fase 1: pequeno delay antes do carregador sair
+	if (ReloadElapsed < MagazineDropStartTime)
+	{
+		TargetMagazineLocation = MagazineRestLocation;
+	}
+	// Fase 2: carregador saindo
+	else if (ReloadElapsed < MagazineDropStartTime + MagazineDropDuration)
+	{
+		const float Alpha = FMath::Clamp(
+			(ReloadElapsed - MagazineDropStartTime) / MagazineDropDuration,
+			0.0f,
+			1.0f
+		);
+
+		const float SmoothAlpha = FMath::SmoothStep(0.0f, 1.0f, Alpha);
+
+		TargetMagazineLocation = FMath::Lerp(
+			MagazineRestLocation,
+			MagazineReloadLocation,
+			SmoothAlpha
+		);
+	}
+	// Fase 3: carregador fica fora
+	else if (ReloadElapsed < MagazineInsertStartTime)
+	{
+		TargetMagazineLocation = MagazineReloadLocation;
+	}
+	// Fase 4: carregador entrando de volta
+	else if (ReloadElapsed < MagazineInsertStartTime + MagazineInsertDuration)
+	{
+		const float Alpha = FMath::Clamp(
+			(ReloadElapsed - MagazineInsertStartTime) / MagazineInsertDuration,
+			0.0f,
+			1.0f
+		);
+
+		const float SmoothAlpha = FMath::SmoothStep(0.0f, 1.0f, Alpha);
+
+		TargetMagazineLocation = FMath::Lerp(
+			MagazineReloadLocation,
+			MagazineRestLocation,
+			SmoothAlpha
+		);
+	}
+	// Fase 5: garante que voltou pro lugar certo
+	else
+	{
+		TargetMagazineLocation = MagazineRestLocation;
+	}
+
+	WeaponMagazine->SetRelativeLocation(TargetMagazineLocation);
+}
+
 void APGCharacter::StartReload()
 {
 	if (bIsReloading)
@@ -1059,6 +1157,13 @@ void APGCharacter::StartReload()
 	bIsSprinting = false;
 	bIsReloading = true;
 	bIsFiring = false;
+
+	UpdateCrosshairVisibility();
+
+	if (GetWorld())
+	{
+		ReloadStartTime = GetWorld()->GetTimeSeconds();
+	}
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	UpdateTargetFOV();
@@ -1090,6 +1195,7 @@ void APGCharacter::FinishReload()
 
 	SetReloadHUDVisible(false);
 	UpdateAmmoHUD();
+	UpdateCrosshairVisibility();
 }
 
 void APGCharacter::ApplyRecoil()
@@ -1244,6 +1350,21 @@ void APGCharacter::SetReloadHUDVisible(bool bVisible)
 	{
 		ReloadText->SetVisibility(bVisible ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
 	}
+}
+
+void APGCharacter::SetCrosshairVisible(bool bVisible)
+{
+	if (CrosshairWidget)
+	{
+		CrosshairWidget->SetVisibility(bVisible ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+	}
+}
+
+void APGCharacter::UpdateCrosshairVisibility()
+{
+	const bool bShouldShowCrosshair = !bIsAiming && !bIsSprinting;
+
+	SetCrosshairVisible(bShouldShowCrosshair);
 }
 
 void APGCharacter::ShowHitMarker()

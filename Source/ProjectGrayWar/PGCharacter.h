@@ -68,6 +68,16 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
 	UStaticMeshComponent* WeaponMagazine;
 
+	// Magazine reload visual animation
+	FVector MagazineRestLocation;
+	FVector MagazineReloadLocation;
+
+	float ReloadStartTime;
+	float MagazineDropStartTime;
+	float MagazineDropDuration;
+	float MagazineInsertStartTime;
+	float MagazineInsertDuration;
+
 	// Temporary muzzle flash light
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
 	UPointLightComponent* MuzzleFlashLight;
@@ -251,6 +261,9 @@ private:
 
 	void ApplyRecoil();
 	void ApplyWeaponVisualRecoil();
+
+	void UpdateMagazineVisualReload(float DeltaTime);
+
 	void PlayReloadSound();
 	void PlayEmptyClickSound();
 
@@ -258,6 +271,8 @@ private:
 	void InitializeAmmoHUD();
 	void UpdateAmmoHUD();
 	void SetReloadHUDVisible(bool bVisible);
+	void SetCrosshairVisible(bool bVisible);
+	void UpdateCrosshairVisibility();
 
 	// Hitmarker functions
 	void ShowHitMarker();
