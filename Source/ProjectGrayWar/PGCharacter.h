@@ -9,6 +9,7 @@
 
 class UCameraComponent;
 class UPointLightComponent;
+class UStaticMeshComponent;
 class UInputMappingContext;
 class UInputAction;
 class UUserWidget;
@@ -39,6 +40,10 @@ private:
 	// Camera
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	UCameraComponent* FirstPersonCamera;
+
+	// First person weapon mesh
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponMesh;
 
 	// Temporary muzzle flash light
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")

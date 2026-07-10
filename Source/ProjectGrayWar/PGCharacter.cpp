@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
@@ -127,6 +128,36 @@ APGCharacter::APGCharacter()
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->SetFieldOfView(NormalFOV);
+
+	// First person weapon mesh - MP7 placeholder
+	WeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMesh"));
+	WeaponMesh->SetupAttachment(FirstPersonCamera);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponMeshObj(
+		TEXT("/Game/Weapons/Weapon_casing.Weapon_casing")
+	);
+
+	if (WeaponMeshObj.Succeeded())
+	{
+		WeaponMesh->SetStaticMesh(WeaponMeshObj.Object);
+		UE_LOG(LogTemp, Warning, TEXT("Weapon mesh loaded successfully"));
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("Failed to load weapon mesh at /Game/Weapons/Weapon_casing.Weapon_casing"));
+	}
+
+	// Posição inicial temporária da arma em primeira pessoa
+	// X = para frente
+	// Y = direita/esquerda
+	// Z = cima/baixo
+	WeaponMesh->SetRelativeLocation(FVector(28.0f, 24.0f, -14.0f));
+	WeaponMesh->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+	WeaponMesh->SetRelativeScale3D(FVector(1.1f));
+
+	// Arma visual apenas, sem atrapalhar colisão/tiro
+	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponMesh->SetCastShadow(false);
 
 	// Temporary muzzle flash light
 	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlashLight"));
