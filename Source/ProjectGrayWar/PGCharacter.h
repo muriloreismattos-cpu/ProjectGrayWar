@@ -111,13 +111,13 @@ private:
 	UInputAction* AimAction;
 
 	// Movement tuning
-float WalkSpeed;
-float SprintSpeed;
-float AimWalkSpeed;
+	float WalkSpeed;
+	float SprintSpeed;
+	float AimWalkSpeed;
 
-// Look sensitivity tuning
-float LookSensitivity;
-float AimLookSensitivity;
+	// Look sensitivity tuning
+	float LookSensitivity;
+	float AimLookSensitivity;
 
 	// FOV tuning
 	float NormalFOV;
@@ -139,6 +139,10 @@ float AimLookSensitivity;
 	float HipFireSpreadDegrees;
 	float AimSpreadDegrees;
 	float SprintSpreadDegrees;
+
+	// Damage tuning
+	float WeaponDamage;
+	float HeadshotMultiplier;
 
 	// Ammo / Reload
 	int32 MaxAmmoInMagazine;

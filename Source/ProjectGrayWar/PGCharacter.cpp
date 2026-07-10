@@ -59,6 +59,10 @@ APGCharacter::APGCharacter()
 	AimSpreadDegrees = 0.05f;
 	SprintSpreadDegrees = 5.0f;
 
+	// Damage tuning
+	WeaponDamage = 34.0f;
+	HeadshotMultiplier = 2.0f;
+
 	// Ammo / Reload
 	MaxAmmoInMagazine = 30;
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
@@ -1097,9 +1101,31 @@ void APGCharacter::Fire()
 
 			if (Cast<APGTargetDummy>(HitActor))
 			{
+				float FinalDamage = WeaponDamage;
+
+				const FString HitBoneString = HitResult.BoneName.ToString();
+				const bool bHeadshot = HitBoneString.Contains(TEXT("head"), ESearchCase::IgnoreCase);
+
+				if (bHeadshot)
+				{
+					FinalDamage *= HeadshotMultiplier;
+				}
+
+				if (bShowDebugFire)
+				{
+					UE_LOG(
+						LogTemp,
+						Warning,
+						TEXT("Damage: %.1f | Bone: %s | Headshot: %s"),
+						FinalDamage,
+						*HitBoneString,
+						bHeadshot ? TEXT("true") : TEXT("false")
+					);
+				}
+
 				const float DamageApplied = UGameplayStatics::ApplyDamage(
 					HitActor,
-					34.0f,
+					FinalDamage,
 					GetController(),
 					this,
 					UDamageType::StaticClass()
