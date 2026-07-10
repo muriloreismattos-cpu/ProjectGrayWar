@@ -49,6 +49,12 @@ APGCharacter::APGCharacter()
 	bIsSprinting = false;
 	bIsAiming = false;
 
+	// Accuracy / Spread tuning
+	// Quanto maior o número, mais o tiro espalha.
+	HipFireSpreadDegrees = 2.0f;
+	AimSpreadDegrees = 0.05f;
+	SprintSpreadDegrees = 5.0f;
+
 	// Ammo / Reload
 	MaxAmmoInMagazine = 30;
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
@@ -974,7 +980,27 @@ void APGCharacter::Fire()
 	}
 
 	const FVector TraceStart = FirstPersonCamera->GetComponentLocation();
-	const FVector TraceEnd = TraceStart + FirstPersonCamera->GetForwardVector() * FireRange;
+
+	float CurrentSpreadDegrees = HipFireSpreadDegrees;
+
+	if (bIsAiming)
+	{
+		CurrentSpreadDegrees = AimSpreadDegrees;
+	}
+	else if (bIsSprinting)
+	{
+		CurrentSpreadDegrees = SprintSpreadDegrees;
+	}
+
+	const float CurrentSpreadRadians = FMath::DegreesToRadians(CurrentSpreadDegrees);
+	const FVector BaseShotDirection = FirstPersonCamera->GetForwardVector();
+
+	const FVector ShotDirection = FMath::VRandCone(
+		BaseShotDirection,
+		CurrentSpreadRadians
+	);
+
+	const FVector TraceEnd = TraceStart + ShotDirection * FireRange;
 
 	FHitResult HitResult;
 

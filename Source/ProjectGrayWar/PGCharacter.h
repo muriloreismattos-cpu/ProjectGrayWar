@@ -131,6 +131,11 @@ private:
 	bool bIsSprinting;
 	bool bIsAiming;
 
+	// Accuracy / Spread tuning
+	float HipFireSpreadDegrees;
+	float AimSpreadDegrees;
+	float SprintSpreadDegrees;
+
 	// Ammo / Reload
 	int32 MaxAmmoInMagazine;
 	int32 CurrentAmmoInMagazine;
