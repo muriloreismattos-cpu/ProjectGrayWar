@@ -1331,7 +1331,13 @@ void APGCharacter::Fire()
 				float FinalDamage = CalculateWeaponDamageByDistance(HitDistance);
 
 				const FString HitBoneString = HitResult.BoneName.ToString();
-				const bool bHeadshot = HitBoneString.Contains(TEXT("head"), ESearchCase::IgnoreCase);
+				const FString HitComponentString = HitResult.Component.IsValid()
+					? HitResult.Component->GetName()
+					: FString(TEXT("None"));
+
+				const bool bHeadshot =
+					HitBoneString.Contains(TEXT("head"), ESearchCase::IgnoreCase) ||
+					HitComponentString.Contains(TEXT("head"), ESearchCase::IgnoreCase);
 
 				if (bHeadshot)
 				{
@@ -1343,10 +1349,11 @@ void APGCharacter::Fire()
 					UE_LOG(
 						LogTemp,
 						Warning,
-						TEXT("Damage: %.1f | Distance: %.0f | Bone: %s | Headshot: %s"),
+						TEXT("Damage: %.1f | Distance: %.0f | Bone: %s | Component: %s | Headshot: %s"),
 						FinalDamage,
 						HitDistance,
 						*HitBoneString,
+						*HitComponentString,
 						bHeadshot ? TEXT("true") : TEXT("false")
 					);
 				}
