@@ -46,6 +46,28 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
 	UStaticMeshComponent* WeaponMesh;
 
+	// MP7 extra parts
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponBarForFirearmSight;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponBarForFrontSight;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponButtstock;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponFirearmSight;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponFoldingHandle;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponFrontSight;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
+	UStaticMeshComponent* WeaponMagazine;
+
 	// Temporary muzzle flash light
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
 	UPointLightComponent* MuzzleFlashLight;

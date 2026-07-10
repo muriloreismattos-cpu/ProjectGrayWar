@@ -143,7 +143,7 @@ APGCharacter::APGCharacter()
 	// X = frente/trás
 	// Y = esquerda/direita
 	// Z = cima/baixo
-	WeaponAimLocation = FVector(35.0f, 1.0f, -28.0f);
+	WeaponAimLocation = FVector(33.0f, 0.0f, -33.0f);
 	WeaponAimRotation = FRotator(0.0f, 90.0f, 0.0f);
 
 	WeaponVisualReturnSpeed = 18.0f;
@@ -217,7 +217,7 @@ APGCharacter::APGCharacter()
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->SetFieldOfView(NormalFOV);
 
-	// First person weapon mesh - MP7 placeholder
+	// First person weapon mesh - MP7 main casing
 	WeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMesh"));
 	WeaponMesh->SetupAttachment(FirstPersonCamera);
 
@@ -246,6 +246,142 @@ APGCharacter::APGCharacter()
 	// Arma visual apenas, sem atrapalhar colisão/tiro
 	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WeaponMesh->SetCastShadow(false);
+
+	// MP7 extra parts
+	// As peças ficam presas no WeaponMesh principal.
+	// Se os meshes foram exportados com o mesmo pivô/origem, ZeroVector encaixa tudo direto.
+
+	WeaponBarForFirearmSight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponBarForFirearmSight"));
+	WeaponBarForFirearmSight->SetupAttachment(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponBarForFirearmSightObj(
+		TEXT("/Game/Weapons/Bar_for_firearm_sight.Bar_for_firearm_sight")
+	);
+
+	if (WeaponBarForFirearmSightObj.Succeeded())
+	{
+		WeaponBarForFirearmSight->SetStaticMesh(WeaponBarForFirearmSightObj.Object);
+	}
+
+	WeaponBarForFirearmSight->SetRelativeLocation(FVector::ZeroVector);
+	WeaponBarForFirearmSight->SetRelativeRotation(FRotator::ZeroRotator);
+	WeaponBarForFirearmSight->SetRelativeScale3D(FVector(1.0f));
+	WeaponBarForFirearmSight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponBarForFirearmSight->SetCastShadow(false);
+
+
+	WeaponBarForFrontSight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponBarForFrontSight"));
+	WeaponBarForFrontSight->SetupAttachment(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponBarForFrontSightObj(
+		TEXT("/Game/Weapons/Bar_for_front_sight.Bar_for_front_sight")
+	);
+
+	if (WeaponBarForFrontSightObj.Succeeded())
+	{
+		WeaponBarForFrontSight->SetStaticMesh(WeaponBarForFrontSightObj.Object);
+	}
+
+	WeaponBarForFrontSight->SetRelativeLocation(FVector::ZeroVector);
+	WeaponBarForFrontSight->SetRelativeRotation(FRotator::ZeroRotator);
+	WeaponBarForFrontSight->SetRelativeScale3D(FVector(1.0f));
+	WeaponBarForFrontSight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponBarForFrontSight->SetCastShadow(false);
+
+
+	WeaponButtstock = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponButtstock"));
+	WeaponButtstock->SetupAttachment(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponButtstockObj(
+		TEXT("/Game/Weapons/Buttstock.Buttstock")
+	);
+
+	if (WeaponButtstockObj.Succeeded())
+	{
+		WeaponButtstock->SetStaticMesh(WeaponButtstockObj.Object);
+	}
+
+	WeaponButtstock->SetRelativeLocation(FVector::ZeroVector);
+	WeaponButtstock->SetRelativeRotation(FRotator::ZeroRotator);
+	WeaponButtstock->SetRelativeScale3D(FVector(1.0f));
+	WeaponButtstock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponButtstock->SetCastShadow(false);
+
+
+	WeaponFirearmSight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponFirearmSight"));
+	WeaponFirearmSight->SetupAttachment(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponFirearmSightObj(
+		TEXT("/Game/Weapons/Firearm_sight.Firearm_sight")
+	);
+
+	if (WeaponFirearmSightObj.Succeeded())
+	{
+		WeaponFirearmSight->SetStaticMesh(WeaponFirearmSightObj.Object);
+	}
+
+	WeaponFirearmSight->SetRelativeLocation(FVector::ZeroVector);
+	WeaponFirearmSight->SetRelativeRotation(FRotator::ZeroRotator);
+	WeaponFirearmSight->SetRelativeScale3D(FVector(1.0f));
+	WeaponFirearmSight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponFirearmSight->SetCastShadow(false);
+
+
+	WeaponFoldingHandle = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponFoldingHandle"));
+	WeaponFoldingHandle->SetupAttachment(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponFoldingHandleObj(
+		TEXT("/Game/Weapons/Folding_handle.Folding_handle")
+	);
+
+	if (WeaponFoldingHandleObj.Succeeded())
+	{
+		WeaponFoldingHandle->SetStaticMesh(WeaponFoldingHandleObj.Object);
+	}
+
+	WeaponFoldingHandle->SetRelativeLocation(FVector::ZeroVector);
+	WeaponFoldingHandle->SetRelativeRotation(FRotator::ZeroRotator);
+	WeaponFoldingHandle->SetRelativeScale3D(FVector(1.0f));
+	WeaponFoldingHandle->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponFoldingHandle->SetCastShadow(false);
+
+
+	WeaponFrontSight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponFrontSight"));
+	WeaponFrontSight->SetupAttachment(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponFrontSightObj(
+		TEXT("/Game/Weapons/Front_sight.Front_sight")
+	);
+
+	if (WeaponFrontSightObj.Succeeded())
+	{
+		WeaponFrontSight->SetStaticMesh(WeaponFrontSightObj.Object);
+	}
+
+	WeaponFrontSight->SetRelativeLocation(FVector::ZeroVector);
+	WeaponFrontSight->SetRelativeRotation(FRotator::ZeroRotator);
+	WeaponFrontSight->SetRelativeScale3D(FVector(1.0f));
+	WeaponFrontSight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponFrontSight->SetCastShadow(false);
+
+
+	WeaponMagazine = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMagazine"));
+	WeaponMagazine->SetupAttachment(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> WeaponMagazineObj(
+		TEXT("/Game/Weapons/Magazine.Magazine")
+	);
+
+	if (WeaponMagazineObj.Succeeded())
+	{
+		WeaponMagazine->SetStaticMesh(WeaponMagazineObj.Object);
+	}
+
+	WeaponMagazine->SetRelativeLocation(FVector::ZeroVector);
+	WeaponMagazine->SetRelativeRotation(FRotator::ZeroRotator);
+	WeaponMagazine->SetRelativeScale3D(FVector(1.0f));
+	WeaponMagazine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponMagazine->SetCastShadow(false);
 
 	// Temporary muzzle flash light
 	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlashLight"));
@@ -325,6 +461,7 @@ APGCharacter::APGCharacter()
 	{
 		ReloadAction = ReloadActionObj.Object;
 	}
+
 	static ConstructorHelpers::FObjectFinder<UInputAction> AimActionObj(
 		TEXT("/Game/Core/Input/IA_Aim.IA_Aim")
 	);
@@ -450,11 +587,11 @@ void APGCharacter::Tick(float DeltaTime)
 	);
 
 	// Controle visual da arma:
-// - Reload: usa pose de reload
-// - Mira ADS: usa pose de mira
-// - Andando/correndo: aplica weapon bob
-// - Mouse: aplica weapon sway
-// - Parado: volta para a posição normal
+	// - Reload: usa pose de reload
+	// - Mira ADS: usa pose de mira
+	// - Andando/correndo: aplica weapon bob
+	// - Mouse: aplica weapon sway
+	// - Parado: volta para a posição normal
 	if (WeaponMesh)
 	{
 		FVector TargetWeaponLocation = WeaponRestLocation;
