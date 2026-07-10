@@ -5,6 +5,7 @@
 #include "InputActionValue.h"
 #include "TimerManager.h"
 #include "Containers/Map.h"
+#include "Containers/Array.h"
 
 #include "PGCharacter.generated.h"
 
@@ -188,6 +189,12 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Weapon Config")
 	FPGWeaponConfig CurrentWeaponConfig;
 
+	// Basic weapon inventory.
+	// Slot 0 = MP7
+	// Slot 1 = Rifle Test
+	TArray<FPGWeaponConfig> WeaponInventory;
+	int32 CurrentWeaponSlotIndex;
+
 	// Keeps ammo state per weapon when switching.
 	// Example: spend MP7 ammo, switch to Rifle, then switch back to MP7 without resetting ammo.
 	TMap<FString, int32> SavedMagazineAmmoByWeapon;
@@ -354,6 +361,14 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+
+	void InitializeWeaponInventory();
+
+	void EquipWeaponSlot1();
+	void EquipWeaponSlot2();
+	void EquipNextWeapon();
+	void EquipPreviousWeapon();
+	void EquipWeaponSlot(int32 SlotIndex);
 
 	void EquipMP7();
 	void EquipRifleTest();

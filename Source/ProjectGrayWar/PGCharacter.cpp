@@ -73,6 +73,9 @@ APGCharacter::APGCharacter()
 	FireRange = 10000.0f;
 	ApplyWeaponConfig();
 
+	CurrentWeaponSlotIndex = 0;
+	InitializeWeaponInventory();
+
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
 	bIsSprinting = false;
@@ -834,8 +837,12 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	// Temporary weapon switching.
 	// Tecla 1 = MP7
 	// Tecla 2 = Rifle de teste
-	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &APGCharacter::EquipMP7);
-	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &APGCharacter::EquipRifleTest);
+	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &APGCharacter::EquipWeaponSlot1);
+	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &APGCharacter::EquipWeaponSlot2);
+
+	// Mouse wheel weapon switching.
+	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &APGCharacter::EquipPreviousWeapon);
+	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &APGCharacter::EquipNextWeapon);
 }
 
 void APGCharacter::Move(const FInputActionValue& Value)
@@ -1259,8 +1266,10 @@ void APGCharacter::UpdateMagazineVisualReload(float DeltaTime)
 	WeaponMagazine->SetRelativeLocation(TargetMagazineLocation);
 }
 
-void APGCharacter::EquipMP7()
+void APGCharacter::InitializeWeaponInventory()
 {
+	WeaponInventory.Empty();
+
 	FPGWeaponConfig MP7Config;
 
 	MP7Config.WeaponName = TEXT("MP7");
@@ -1284,11 +1293,8 @@ void APGCharacter::EquipMP7()
 	MP7Config.VisualPitchKick = -1.6f;
 	MP7Config.VisualYawKick = 0.55f;
 
-	EquipWeaponConfig(MP7Config);
-}
+	WeaponInventory.Add(MP7Config);
 
-void APGCharacter::EquipRifleTest()
-{
 	FPGWeaponConfig RifleConfig;
 
 	RifleConfig.WeaponName = TEXT("Rifle Test");
@@ -1312,8 +1318,91 @@ void APGCharacter::EquipRifleTest()
 	RifleConfig.VisualPitchKick = -3.0f;
 	RifleConfig.VisualYawKick = 0.95f;
 
-	EquipWeaponConfig(RifleConfig);
+	WeaponInventory.Add(RifleConfig);
+
+	CurrentWeaponSlotIndex = 0;
+
+	if (WeaponInventory.IsValidIndex(CurrentWeaponSlotIndex))
+	{
+		CurrentWeaponConfig = WeaponInventory[CurrentWeaponSlotIndex];
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Weapon inventory initialized with %d weapon(s)"), WeaponInventory.Num());
 }
+
+void APGCharacter::EquipWeaponSlot1()
+{
+	EquipWeaponSlot(0);
+}
+
+void APGCharacter::EquipWeaponSlot2()
+{
+	EquipWeaponSlot(1);
+}
+
+void APGCharacter::EquipNextWeapon()
+{
+	if (WeaponInventory.Num() <= 0 || bIsSwitchingWeapon)
+	{
+		return;
+	}
+
+	const int32 NextSlotIndex = (CurrentWeaponSlotIndex + 1) % WeaponInventory.Num();
+	EquipWeaponSlot(NextSlotIndex);
+}
+
+void APGCharacter::EquipPreviousWeapon()
+{
+	if (WeaponInventory.Num() <= 0 || bIsSwitchingWeapon)
+	{
+		return;
+	}
+
+	const int32 PreviousSlotIndex =
+		(CurrentWeaponSlotIndex - 1 + WeaponInventory.Num()) % WeaponInventory.Num();
+
+	EquipWeaponSlot(PreviousSlotIndex);
+}
+
+void APGCharacter::EquipWeaponSlot(int32 SlotIndex)
+{
+	if (bIsSwitchingWeapon)
+	{
+		return;
+	}
+
+	if (!WeaponInventory.IsValidIndex(SlotIndex))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Invalid weapon slot: %d"), SlotIndex);
+		return;
+	}
+
+	if (SlotIndex == CurrentWeaponSlotIndex && !bIsSwitchingWeapon)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Weapon slot already equipped: %d | %s"),
+			SlotIndex + 1,
+			*CurrentWeaponConfig.WeaponName
+		);
+		return;
+	}
+
+	CurrentWeaponSlotIndex = SlotIndex;
+	EquipWeaponConfig(WeaponInventory[SlotIndex]);
+}
+
+void APGCharacter::EquipMP7()
+{
+	EquipWeaponSlot(0);
+}
+
+void APGCharacter::EquipRifleTest()
+{
+	EquipWeaponSlot(1);
+}
+
 
 void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 {
@@ -1708,7 +1797,8 @@ void APGCharacter::UpdateAmmoHUD()
 			: CurrentWeaponConfig.WeaponName;
 
 		const FString AmmoString = FString::Printf(
-			TEXT("%s\n%d / %d"),
+			TEXT("Slot %d - %s\n%d / %d"),
+			CurrentWeaponSlotIndex + 1,
 			*WeaponNameString,
 			CurrentAmmoInMagazine,
 			ReserveAmmo
