@@ -81,6 +81,9 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Lean")
 	float LeanSpreadPenaltyDegrees = 0.25f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Stamina")
+	float SprintStaminaDrainMultiplier = 1.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	int32 MagazineSize = 30;
 
@@ -336,6 +339,16 @@ private:
 	float LeanWalkSpeedMultiplier;
 	float LeanSpreadPenaltyDegrees;
 
+	// Sprint stamina tuning
+	float MaxStamina;
+	float CurrentStamina;
+	float SprintStaminaDrainPerSecond;
+	float SprintStaminaDrainMultiplier;
+	float StaminaRegenPerSecond;
+	float StaminaRegenDelay;
+	float MinStaminaToStartSprint;
+	bool bStaminaExhausted;
+
 	// Look sensitivity tuning
 	float LookSensitivity;
 	float AimLookSensitivity;
@@ -572,6 +585,7 @@ private:
 	void StopAim();
 	void UpdateTargetFOV();
 	void ApplyCurrentMovementSpeed();
+	void UpdateStamina(float DeltaTime);
 
 	void StartFire();
 	void StopFire();
