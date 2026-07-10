@@ -125,6 +125,17 @@ APGCharacter::APGCharacter()
 	WeaponBobSprintAmount = 2.0f;
 	WeaponBobInterpSpeed = 10.0f;
 
+	// Weapon sway tuning
+	WeaponSwayTargetYaw = 0.0f;
+	WeaponSwayTargetPitch = 0.0f;
+	WeaponSwayCurrentYaw = 0.0f;
+	WeaponSwayCurrentPitch = 0.0f;
+
+	WeaponSwayAmount = 1.8f;
+	WeaponSwayMaxAmount = 3.0f;
+	WeaponSwayInterpSpeed = 12.0f;
+	WeaponSwayReturnSpeed = 8.0f;
+
 	// Crosshair UI
 	CrosshairWidget = nullptr;
 	CrosshairWidgetClass = nullptr;
@@ -364,9 +375,39 @@ void APGCharacter::Tick(float DeltaTime)
 		FirstPersonCamera->SetFieldOfView(NewFOV);
 	}
 
+	// Suaviza o sway da arma baseado no movimento do mouse.
+	WeaponSwayCurrentYaw = FMath::FInterpTo(
+		WeaponSwayCurrentYaw,
+		WeaponSwayTargetYaw,
+		DeltaTime,
+		WeaponSwayInterpSpeed
+	);
+
+	WeaponSwayCurrentPitch = FMath::FInterpTo(
+		WeaponSwayCurrentPitch,
+		WeaponSwayTargetPitch,
+		DeltaTime,
+		WeaponSwayInterpSpeed
+	);
+
+	WeaponSwayTargetYaw = FMath::FInterpTo(
+		WeaponSwayTargetYaw,
+		0.0f,
+		DeltaTime,
+		WeaponSwayReturnSpeed
+	);
+
+	WeaponSwayTargetPitch = FMath::FInterpTo(
+		WeaponSwayTargetPitch,
+		0.0f,
+		DeltaTime,
+		WeaponSwayReturnSpeed
+	);
+
 	// Controle visual da arma:
 	// - Reload: usa pose de reload
 	// - Andando/correndo: aplica weapon bob
+	// - Mouse: aplica weapon sway
 	// - Parado: volta para a posição normal
 	if (WeaponMesh)
 	{
@@ -388,6 +429,9 @@ void APGCharacter::Tick(float DeltaTime)
 				GetCharacterMovement() &&
 				GetCharacterMovement()->IsMovingOnGround();
 
+			FVector BobLocationOffset = FVector::ZeroVector;
+			FRotator BobRotationOffset = FRotator::ZeroRotator;
+
 			if (bIsMovingOnGround)
 			{
 				const bool bCurrentlySprinting = GetCharacterMovement()->MaxWalkSpeed > WalkSpeed + 1.0f;
@@ -401,20 +445,18 @@ void APGCharacter::Tick(float DeltaTime)
 				const float BobVertical = FMath::Sin(WeaponBobTime * 2.0f) * BobAmount * 0.45f;
 				const float BobForward = FMath::Cos(WeaponBobTime * 2.0f) * BobAmount * 0.18f;
 
-				const FVector BobLocationOffset(
+				BobLocationOffset = FVector(
 					BobForward,
 					BobSide,
 					BobVertical
 				);
 
-				const FRotator BobRotationOffset(
+				BobRotationOffset = FRotator(
 					BobVertical * 0.22f,
 					BobSide * 0.12f,
 					-BobSide * 0.45f
 				);
 
-				TargetWeaponLocation = WeaponRestLocation + BobLocationOffset;
-				TargetWeaponRotation = WeaponRestRotation + BobRotationOffset;
 				CurrentInterpSpeed = WeaponBobInterpSpeed;
 			}
 			else
@@ -422,6 +464,21 @@ void APGCharacter::Tick(float DeltaTime)
 				// Quando para de andar, a arma volta limpa para a posição original.
 				WeaponBobTime = 0.0f;
 			}
+
+			const FVector SwayLocationOffset(
+				0.0f,
+				-WeaponSwayCurrentYaw * 0.12f,
+				WeaponSwayCurrentPitch * 0.08f
+			);
+
+			const FRotator SwayRotationOffset(
+				WeaponSwayCurrentPitch,
+				WeaponSwayCurrentYaw,
+				-WeaponSwayCurrentYaw * 0.35f
+			);
+
+			TargetWeaponLocation = WeaponRestLocation + BobLocationOffset + SwayLocationOffset;
+			TargetWeaponRotation = WeaponRestRotation + BobRotationOffset + SwayRotationOffset;
 		}
 
 		const FVector NewWeaponLocation = FMath::VInterpTo(
@@ -515,6 +572,20 @@ void APGCharacter::Look(const FInputActionValue& Value)
 
 	AddControllerYawInput(LookAxisVector.X);
 	AddControllerPitchInput(LookAxisVector.Y);
+
+	// Weapon sway:
+	// Quando o mouse mexe para um lado, a arma dá uma leve atrasada visual.
+	WeaponSwayTargetYaw = FMath::Clamp(
+		-LookAxisVector.X * WeaponSwayAmount,
+		-WeaponSwayMaxAmount,
+		WeaponSwayMaxAmount
+	);
+
+	WeaponSwayTargetPitch = FMath::Clamp(
+		LookAxisVector.Y * WeaponSwayAmount,
+		-WeaponSwayMaxAmount,
+		WeaponSwayMaxAmount
+	);
 }
 
 void APGCharacter::StartJump()

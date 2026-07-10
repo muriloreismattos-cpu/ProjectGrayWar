@@ -146,6 +146,17 @@ private:
 	float WeaponBobSprintAmount;
 	float WeaponBobInterpSpeed;
 
+	// Weapon sway tuning
+	float WeaponSwayTargetYaw;
+	float WeaponSwayTargetPitch;
+	float WeaponSwayCurrentYaw;
+	float WeaponSwayCurrentPitch;
+
+	float WeaponSwayAmount;
+	float WeaponSwayMaxAmount;
+	float WeaponSwayInterpSpeed;
+	float WeaponSwayReturnSpeed;
+
 	// Crosshair UI
 	UPROPERTY()
 	TSubclassOf<UUserWidget> CrosshairWidgetClass;
