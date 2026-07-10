@@ -46,6 +46,9 @@ struct FPGWeaponConfig
 	float WeaponReloadWalkSpeed = 420.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponCrouchWalkSpeed = 300.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
 	float SprintOutFireDelay = 0.12f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
@@ -104,6 +107,9 @@ struct FPGWeaponConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Movement Accuracy")
 	float AimMovementSpreadMultiplier = 0.35f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Movement Accuracy")
+	float CrouchSpreadMultiplier = 0.72f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Crosshair")
 	float CrosshairMinScale = 1.0f;
@@ -291,6 +297,7 @@ private:
 	float SprintSpeed;
 	float AimWalkSpeed;
 	float ReloadWalkSpeed;
+	float CrouchWalkSpeed;
 
 	// Sprint-out / weapon handling runtime values
 	float SprintOutFireDelay;
@@ -349,6 +356,7 @@ private:
 	float MoveSpreadPenaltyDegrees;
 	float AirSpreadPenaltyDegrees;
 	float AimMovementSpreadMultiplier;
+	float CrouchSpreadMultiplier;
 
 	// Crosshair runtime values
 	float CrosshairMinScale;
@@ -516,6 +524,10 @@ private:
 
 	void StartJump();
 	void StopJump();
+
+	void StartCrouchAction();
+	void StopCrouchAction();
+	void ToggleCrouchAction();
 
 	void StartSprint();
 	void StopSprint();

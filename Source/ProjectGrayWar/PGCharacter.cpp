@@ -36,6 +36,7 @@ APGCharacter::APGCharacter()
 	SprintSpeed = 820.0f;
 	AimWalkSpeed = 420.0f;
 	ReloadWalkSpeed = 420.0f;
+	CrouchWalkSpeed = 300.0f;
 
 	SprintOutFireDelay = 0.12f;
 	LastSprintEndTime = -999.0f;
@@ -60,6 +61,7 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.WeaponSprintSpeed = 840.0f;
 	CurrentWeaponConfig.WeaponAimWalkSpeed = 455.0f;
 	CurrentWeaponConfig.WeaponReloadWalkSpeed = 470.0f;
+	CurrentWeaponConfig.WeaponCrouchWalkSpeed = 330.0f;
 	CurrentWeaponConfig.SprintOutFireDelay = 0.10f;
 	CurrentWeaponConfig.WeaponAimInterpSpeed = 17.0f;
 	CurrentWeaponConfig.WeaponSwitchDuration = 0.34f;
@@ -86,6 +88,7 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.MoveSpreadPenaltyDegrees = 0.95f;
 	CurrentWeaponConfig.AirSpreadPenaltyDegrees = 3.0f;
 	CurrentWeaponConfig.AimMovementSpreadMultiplier = 0.35f;
+	CurrentWeaponConfig.CrouchSpreadMultiplier = 0.74f;
 
 	CurrentWeaponConfig.CrosshairMinScale = 1.0f;
 	CurrentWeaponConfig.CrosshairMaxScale = 1.95f;
@@ -143,6 +146,7 @@ APGCharacter::APGCharacter()
 	MoveSpreadPenaltyDegrees = 0.85f;
 	AirSpreadPenaltyDegrees = 2.5f;
 	AimMovementSpreadMultiplier = 0.35f;
+	CrouchSpreadMultiplier = 0.72f;
 
 	CrosshairMinScale = 1.0f;
 	CrosshairMaxScale = 1.85f;
@@ -356,6 +360,9 @@ APGCharacter::APGCharacter()
 
 	GetCharacterMovement()->bOrientRotationToMovement = false;
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+	GetCharacterMovement()->CrouchedHalfHeight = 48.0f;
+	GetCharacterMovement()->MaxWalkSpeedCrouched = CrouchWalkSpeed;
 
 	GetCharacterMovement()->MaxAcceleration = 8192.0f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 8192.0f;
@@ -936,6 +943,13 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		}
 	}
 
+	// Crouch controls.
+	// Left Ctrl = segura para agachar.
+	// C = alterna agachar/levantar.
+	PlayerInputComponent->BindKey(EKeys::LeftControl, IE_Pressed, this, &APGCharacter::StartCrouchAction);
+	PlayerInputComponent->BindKey(EKeys::LeftControl, IE_Released, this, &APGCharacter::StopCrouchAction);
+	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &APGCharacter::ToggleCrouchAction);
+
 	// Temporary weapon switching.
 	// Tecla 1 = MP7
 	// Tecla 2 = Rifle de teste
@@ -999,6 +1013,20 @@ void APGCharacter::Look(const FInputActionValue& Value)
 
 void APGCharacter::StartJump()
 {
+	if (bIsCrouched)
+	{
+		UnCrouch();
+
+		if (bIsAiming)
+		{
+			GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+		}
+		else
+		{
+			GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+		}
+	}
+
 	Jump();
 }
 
@@ -1007,11 +1035,74 @@ void APGCharacter::StopJump()
 	StopJumping();
 }
 
+void APGCharacter::StartCrouchAction()
+{
+	if (bIsReloading || bIsSwitchingWeapon)
+	{
+		return;
+	}
+
+	bIsSprinting = false;
+
+	Crouch();
+
+	if (bIsAiming)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = FMath::Min(AimWalkSpeed, CrouchWalkSpeed);
+	}
+	else
+	{
+		GetCharacterMovement()->MaxWalkSpeed = CrouchWalkSpeed;
+	}
+
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+}
+
+void APGCharacter::StopCrouchAction()
+{
+	if (!bIsCrouched)
+	{
+		return;
+	}
+
+	UnCrouch();
+
+	if (bIsAiming)
+	{
+		GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+	}
+	else
+	{
+		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	}
+
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+}
+
+void APGCharacter::ToggleCrouchAction()
+{
+	if (bIsCrouched)
+	{
+		StopCrouchAction();
+	}
+	else
+	{
+		StartCrouchAction();
+	}
+}
+
 void APGCharacter::StartSprint()
 {
 	if (bIsAiming || bIsReloading || bIsFiring || bIsSwitchingWeapon)
 	{
 		return;
+	}
+
+	if (bIsCrouched)
+	{
+		UnCrouch();
 	}
 
 	bIsSprinting = true;
@@ -1034,11 +1125,13 @@ void APGCharacter::StopSprint()
 
 	if (bIsAiming)
 	{
-		GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+		GetCharacterMovement()->MaxWalkSpeed = bIsCrouched
+			? FMath::Min(AimWalkSpeed, CrouchWalkSpeed)
+			: AimWalkSpeed;
 	}
 	else
 	{
-		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+		GetCharacterMovement()->MaxWalkSpeed = bIsCrouched ? CrouchWalkSpeed : WalkSpeed;
 	}
 
 	UpdateTargetFOV();
@@ -1055,7 +1148,9 @@ void APGCharacter::StartAim()
 	bIsAiming = true;
 	bIsSprinting = false;
 
-	GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = bIsCrouched
+		? FMath::Min(AimWalkSpeed, CrouchWalkSpeed)
+		: AimWalkSpeed;
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
 }
@@ -1064,7 +1159,7 @@ void APGCharacter::StopAim()
 {
 	bIsAiming = false;
 
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = bIsCrouched ? CrouchWalkSpeed : WalkSpeed;
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
 }
@@ -1284,6 +1379,11 @@ void APGCharacter::Fire()
 	{
 		const float MovementSpreadMultiplier = bIsAiming ? AimMovementSpreadMultiplier : 1.0f;
 		CurrentSpreadDegrees += MoveSpreadPenaltyDegrees * MovementSpreadMultiplier;
+	}
+
+	if (bIsCrouched && !bIsSprinting)
+	{
+		CurrentSpreadDegrees *= CrouchSpreadMultiplier;
 	}
 
 	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
@@ -1510,6 +1610,11 @@ float APGCharacter::CalculateCurrentSpreadDegreesForCrosshair() const
 		ResultSpreadDegrees += MoveSpreadPenaltyDegrees * MovementSpreadMultiplier;
 	}
 
+	if (bIsCrouched && !bIsSprinting)
+	{
+		ResultSpreadDegrees *= CrouchSpreadMultiplier;
+	}
+
 	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
 	ResultSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
 
@@ -1667,6 +1772,7 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.WeaponSprintSpeed = 840.0f;
 	MP7Config.WeaponAimWalkSpeed = 455.0f;
 	MP7Config.WeaponReloadWalkSpeed = 470.0f;
+	MP7Config.WeaponCrouchWalkSpeed = 330.0f;
 	MP7Config.SprintOutFireDelay = 0.10f;
 	MP7Config.WeaponAimInterpSpeed = 17.0f;
 	MP7Config.WeaponSwitchDuration = 0.34f;
@@ -1691,6 +1797,7 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.MoveSpreadPenaltyDegrees = 0.95f;
 	MP7Config.AirSpreadPenaltyDegrees = 3.0f;
 	MP7Config.AimMovementSpreadMultiplier = 0.35f;
+	MP7Config.CrouchSpreadMultiplier = 0.74f;
 
 	MP7Config.CrosshairMinScale = 1.0f;
 	MP7Config.CrosshairMaxScale = 1.95f;
@@ -1734,6 +1841,7 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.WeaponSprintSpeed = 790.0f;
 	RifleConfig.WeaponAimWalkSpeed = 360.0f;
 	RifleConfig.WeaponReloadWalkSpeed = 390.0f;
+	RifleConfig.WeaponCrouchWalkSpeed = 275.0f;
 	RifleConfig.SprintOutFireDelay = 0.18f;
 	RifleConfig.WeaponAimInterpSpeed = 10.5f;
 	RifleConfig.WeaponSwitchDuration = 0.56f;
@@ -1758,6 +1866,7 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.MoveSpreadPenaltyDegrees = 0.55f;
 	RifleConfig.AirSpreadPenaltyDegrees = 2.0f;
 	RifleConfig.AimMovementSpreadMultiplier = 0.25f;
+	RifleConfig.CrouchSpreadMultiplier = 0.68f;
 
 	RifleConfig.CrosshairMinScale = 0.92f;
 	RifleConfig.CrosshairMaxScale = 1.45f;
@@ -1937,6 +2046,7 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
+	UnCrouch();
 	CurrentFireCameraShakeTime = 0.0f;
 	PendingRecoilRecoveryPitch = 0.0f;
 	PendingRecoilRecoveryYaw = 0.0f;
@@ -1984,6 +2094,7 @@ void APGCharacter::FinishWeaponSwitch()
 	bIsFiring = false;
 	bIsAiming = false;
 	bIsSprinting = false;
+	UnCrouch();
 	CurrentSpreadBloomDegrees = 0.0f;
 	PendingRecoilRecoveryPitch = 0.0f;
 	PendingRecoilRecoveryYaw = 0.0f;
@@ -2059,6 +2170,8 @@ void APGCharacter::ApplyWeaponConfig()
 	SprintSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponSprintSpeed);
 	AimWalkSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponAimWalkSpeed);
 	ReloadWalkSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponReloadWalkSpeed);
+	CrouchWalkSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponCrouchWalkSpeed);
+	GetCharacterMovement()->MaxWalkSpeedCrouched = CrouchWalkSpeed;
 	SprintOutFireDelay = FMath::Max(0.0f, CurrentWeaponConfig.SprintOutFireDelay);
 	WeaponAimInterpSpeed = FMath::Max(0.01f, CurrentWeaponConfig.WeaponAimInterpSpeed);
 	WeaponSwitchDuration = FMath::Max(0.01f, CurrentWeaponConfig.WeaponSwitchDuration);
@@ -2084,6 +2197,7 @@ void APGCharacter::ApplyWeaponConfig()
 	MoveSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.MoveSpreadPenaltyDegrees);
 	AirSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.AirSpreadPenaltyDegrees);
 	AimMovementSpreadMultiplier = FMath::Clamp(CurrentWeaponConfig.AimMovementSpreadMultiplier, 0.0f, 1.0f);
+	CrouchSpreadMultiplier = FMath::Clamp(CurrentWeaponConfig.CrouchSpreadMultiplier, 0.25f, 1.0f);
 
 	CrosshairMinScale = FMath::Max(0.01f, CurrentWeaponConfig.CrosshairMinScale);
 	CrosshairMaxScale = FMath::Max(CrosshairMinScale, CurrentWeaponConfig.CrosshairMaxScale);
@@ -2125,7 +2239,7 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Speeds W/S/A/R: %.0f/%.0f/%.0f/%.0f | SprintOut: %.2f | Switch: %.2f | Reload: %.2f/%.2f | RecoilPitch: %.2f | RecoilRecovery: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Speeds W/S/A/R/C: %.0f/%.0f/%.0f/%.0f/%.0f | SprintOut: %.2f | Switch: %.2f | Reload: %.2f/%.2f | RecoilPitch: %.2f | RecoilRecovery: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
@@ -2137,6 +2251,7 @@ void APGCharacter::ApplyWeaponConfig()
 		SprintSpeed,
 		AimWalkSpeed,
 		ReloadWalkSpeed,
+		CrouchWalkSpeed,
 		SprintOutFireDelay,
 		WeaponSwitchDuration,
 		TacticalReloadDuration,
@@ -2222,7 +2337,7 @@ void APGCharacter::FinishReload()
 
 	SaveCurrentWeaponAmmo();
 
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = bIsCrouched ? CrouchWalkSpeed : WalkSpeed;
 
 	SetReloadHUDVisible(false);
 	UpdateAmmoHUD();
