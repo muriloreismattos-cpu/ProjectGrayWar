@@ -71,6 +71,9 @@ private:
 	UPROPERTY()
 	UInputAction* FireAction;
 
+	UPROPERTY()
+	UInputAction* ReloadAction;
+
 	// Movement tuning
 	float WalkSpeed;
 	float SprintSpeed;
@@ -87,6 +90,16 @@ private:
 	float TimeBetweenShots;
 	float LastFireTime;
 	bool bIsFiring;
+
+	// Ammo / Reload
+	int32 MaxAmmoInMagazine;
+	int32 CurrentAmmoInMagazine;
+	int32 ReserveAmmo;
+
+	float ReloadDuration;
+	bool bIsReloading;
+
+	FTimerHandle ReloadTimerHandle;
 
 	// Debug
 	bool bShowDebugFire;
@@ -151,6 +164,9 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+
+	void StartReload();
+	void FinishReload();
 
 	void ApplyRecoil();
 	void ApplyWeaponVisualRecoil();

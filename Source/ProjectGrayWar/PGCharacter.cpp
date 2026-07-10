@@ -44,6 +44,14 @@ APGCharacter::APGCharacter()
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
 
+	// Ammo / Reload
+	MaxAmmoInMagazine = 30;
+	CurrentAmmoInMagazine = MaxAmmoInMagazine;
+	ReserveAmmo = 90;
+
+	ReloadDuration = 1.5f;
+	bIsReloading = false;
+
 	// Debug do tiro
 	// false = jogo limpo, sem linhas/pontos de debug
 	// true = mostra line trace e ponto de impacto
@@ -240,6 +248,15 @@ APGCharacter::APGCharacter()
 	{
 		FireAction = FireActionObj.Object;
 	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> ReloadActionObj(
+		TEXT("/Game/Core/Input/IA_Reload.IA_Reload")
+	);
+
+	if (ReloadActionObj.Succeeded())
+	{
+		ReloadAction = ReloadActionObj.Object;
+	}
 }
 
 void APGCharacter::BeginPlay()
@@ -255,6 +272,8 @@ void APGCharacter::BeginPlay()
 	{
 		MuzzleFlashLight->SetVisibility(false);
 	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
 
 	// Carrega o Widget Blueprint da crosshair de forma segura usando a classe gerada "_C"
 	if (!CrosshairWidgetClass)
@@ -386,6 +405,11 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Completed, this, &APGCharacter::StopFire);
 			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Canceled, this, &APGCharacter::StopFire);
 		}
+
+		if (ReloadAction)
+		{
+			EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &APGCharacter::StartReload);
+		}
 	}
 }
 
@@ -438,6 +462,11 @@ void APGCharacter::StopSprint()
 
 void APGCharacter::StartFire()
 {
+	if (bIsReloading)
+	{
+		return;
+	}
+
 	bIsFiring = true;
 	TryFire();
 }
@@ -449,8 +478,20 @@ void APGCharacter::StopFire()
 
 void APGCharacter::TryFire()
 {
-	if (!GetWorld())
+	if (!GetWorld() || bIsReloading)
 	{
+		return;
+	}
+
+	if (CurrentAmmoInMagazine <= 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Magazine empty"));
+
+		if (ReserveAmmo > 0)
+		{
+			StartReload();
+		}
+
 		return;
 	}
 
@@ -467,10 +508,19 @@ void APGCharacter::TryFire()
 
 void APGCharacter::Fire()
 {
-	if (!FirstPersonCamera || !GetWorld())
+	if (!FirstPersonCamera || !GetWorld() || bIsReloading)
 	{
 		return;
 	}
+
+	if (CurrentAmmoInMagazine <= 0)
+	{
+		return;
+	}
+
+	CurrentAmmoInMagazine--;
+
+	UE_LOG(LogTemp, Warning, TEXT("Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
 
 	ShowMuzzleFlash();
 
@@ -567,6 +617,52 @@ void APGCharacter::Fire()
 
 	ApplyRecoil();
 	ApplyWeaponVisualRecoil();
+}
+
+void APGCharacter::StartReload()
+{
+	if (bIsReloading)
+	{
+		return;
+	}
+
+	if (CurrentAmmoInMagazine >= MaxAmmoInMagazine)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Magazine already full"));
+		return;
+	}
+
+	if (ReserveAmmo <= 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No reserve ammo"));
+		return;
+	}
+
+	bIsReloading = true;
+	bIsFiring = false;
+
+	UE_LOG(LogTemp, Warning, TEXT("Reloading..."));
+
+	GetWorldTimerManager().SetTimer(
+		ReloadTimerHandle,
+		this,
+		&APGCharacter::FinishReload,
+		ReloadDuration,
+		false
+	);
+}
+
+void APGCharacter::FinishReload()
+{
+	const int32 AmmoNeeded = MaxAmmoInMagazine - CurrentAmmoInMagazine;
+	const int32 AmmoToLoad = FMath::Min(AmmoNeeded, ReserveAmmo);
+
+	CurrentAmmoInMagazine += AmmoToLoad;
+	ReserveAmmo -= AmmoToLoad;
+
+	bIsReloading = false;
+
+	UE_LOG(LogTemp, Warning, TEXT("Reload complete. Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
 }
 
 void APGCharacter::ApplyRecoil()
