@@ -111,9 +111,13 @@ private:
 	UInputAction* AimAction;
 
 	// Movement tuning
-	float WalkSpeed;
-	float SprintSpeed;
-	float AimWalkSpeed;
+float WalkSpeed;
+float SprintSpeed;
+float AimWalkSpeed;
+
+// Look sensitivity tuning
+float LookSensitivity;
+float AimLookSensitivity;
 
 	// FOV tuning
 	float NormalFOV;

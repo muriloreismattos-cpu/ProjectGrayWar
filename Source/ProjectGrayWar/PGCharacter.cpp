@@ -35,6 +35,10 @@ APGCharacter::APGCharacter()
 	SprintSpeed = 820.0f;
 	AimWalkSpeed = 420.0f;
 
+	// Look sensitivity tuning
+	LookSensitivity = 1.0f;
+	AimLookSensitivity = 0.55f;
+
 	NormalFOV = 90.0f;
 	SprintFOV = 96.0f;
 	AimFOV = 78.0f;
@@ -820,19 +824,22 @@ void APGCharacter::Look(const FInputActionValue& Value)
 {
 	const FVector2D LookAxisVector = Value.Get<FVector2D>();
 
-	AddControllerYawInput(LookAxisVector.X);
-	AddControllerPitchInput(LookAxisVector.Y);
+	const float CurrentLookSensitivity = bIsAiming ? AimLookSensitivity : LookSensitivity;
+	const FVector2D AdjustedLookAxisVector = LookAxisVector * CurrentLookSensitivity;
+
+	AddControllerYawInput(AdjustedLookAxisVector.X);
+	AddControllerPitchInput(AdjustedLookAxisVector.Y);
 
 	// Weapon sway:
 	// Quando o mouse mexe para um lado, a arma dá uma leve atrasada visual.
 	WeaponSwayTargetYaw = FMath::Clamp(
-		-LookAxisVector.X * WeaponSwayAmount,
+		-AdjustedLookAxisVector.X * WeaponSwayAmount,
 		-WeaponSwayMaxAmount,
 		WeaponSwayMaxAmount
 	);
 
 	WeaponSwayTargetPitch = FMath::Clamp(
-		LookAxisVector.Y * WeaponSwayAmount,
+		AdjustedLookAxisVector.Y * WeaponSwayAmount,
 		-WeaponSwayMaxAmount,
 		WeaponSwayMaxAmount
 	);
