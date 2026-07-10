@@ -51,6 +51,15 @@ APGCharacter::APGCharacter()
 	LeanWalkSpeedMultiplier = 0.82f;
 	LeanSpreadPenaltyDegrees = 0.25f;
 
+	MaxStamina = 100.0f;
+	CurrentStamina = MaxStamina;
+	SprintStaminaDrainPerSecond = 22.0f;
+	SprintStaminaDrainMultiplier = 1.0f;
+	StaminaRegenPerSecond = 18.0f;
+	StaminaRegenDelay = 0.75f;
+	MinStaminaToStartSprint = 12.0f;
+	bStaminaExhausted = false;
+
 	// Look sensitivity tuning
 	LookSensitivity = 1.0f;
 	AimLookSensitivity = 0.55f;
@@ -84,6 +93,8 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.LeanInterpSpeed = 12.5f;
 	CurrentWeaponConfig.LeanWalkSpeedMultiplier = 0.84f;
 	CurrentWeaponConfig.LeanSpreadPenaltyDegrees = 0.22f;
+
+	CurrentWeaponConfig.SprintStaminaDrainMultiplier = 0.90f;
 
 	CurrentWeaponConfig.MagazineSize = 30;
 	CurrentWeaponConfig.InitialReserveAmmo = 90;
@@ -738,6 +749,7 @@ void APGCharacter::Tick(float DeltaTime)
 		FirstPersonCamera->SetFieldOfView(NewFOV);
 	}
 
+	UpdateStamina(DeltaTime);
 	UpdateLean(DeltaTime);
 	UpdateFireCameraShake(DeltaTime);
 	UpdateRecoilRecovery(DeltaTime);
@@ -1230,6 +1242,11 @@ void APGCharacter::StartSprint()
 		return;
 	}
 
+	if (bStaminaExhausted || CurrentStamina < MinStaminaToStartSprint)
+	{
+		return;
+	}
+
 	if (bIsCrouched)
 	{
 		UnCrouch();
@@ -1258,6 +1275,7 @@ void APGCharacter::StopSprint()
 
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
+	UpdateAmmoHUD();
 }
 
 void APGCharacter::StartAim()
@@ -1665,6 +1683,63 @@ void APGCharacter::Fire()
 	ApplyWeaponVisualRecoil();
 }
 
+void APGCharacter::UpdateStamina(float DeltaTime)
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	const bool bIsOnGround =
+		GetCharacterMovement() &&
+		GetCharacterMovement()->IsMovingOnGround();
+
+	const bool bIsMovingOnGround =
+		bIsOnGround &&
+		GetVelocity().Size2D() > 20.0f;
+
+	if (bIsSprinting && bIsMovingOnGround)
+	{
+		const float DrainAmount =
+			SprintStaminaDrainPerSecond *
+			SprintStaminaDrainMultiplier *
+			DeltaTime;
+
+		CurrentStamina = FMath::Clamp(CurrentStamina - DrainAmount, 0.0f, MaxStamina);
+
+		if (CurrentStamina <= 0.0f)
+		{
+			CurrentStamina = 0.0f;
+			bStaminaExhausted = true;
+			StopSprint();
+
+			UE_LOG(LogTemp, Warning, TEXT("Stamina exhausted"));
+		}
+
+		UpdateAmmoHUD();
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+	const bool bCanRegen =
+		!bIsSprinting &&
+		!bIsReloading &&
+		(CurrentTime - LastSprintEndTime) >= StaminaRegenDelay;
+
+	if (bCanRegen && CurrentStamina < MaxStamina)
+	{
+		const float RegenAmount = StaminaRegenPerSecond * DeltaTime;
+		CurrentStamina = FMath::Clamp(CurrentStamina + RegenAmount, 0.0f, MaxStamina);
+
+		if (CurrentStamina >= MinStaminaToStartSprint)
+		{
+			bStaminaExhausted = false;
+		}
+
+		UpdateAmmoHUD();
+	}
+}
+
 void APGCharacter::ResetCombatStats()
 {
 	ShotsFired = 0;
@@ -1912,6 +1987,8 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.LeanWalkSpeedMultiplier = 0.84f;
 	MP7Config.LeanSpreadPenaltyDegrees = 0.22f;
 
+	MP7Config.SprintStaminaDrainMultiplier = 0.90f;
+
 	MP7Config.MagazineSize = 30;
 	MP7Config.InitialReserveAmmo = 90;
 	MP7Config.ReloadDuration = 2.2f;
@@ -1988,6 +2065,8 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.LeanInterpSpeed = 8.5f;
 	RifleConfig.LeanWalkSpeedMultiplier = 0.76f;
 	RifleConfig.LeanSpreadPenaltyDegrees = 0.32f;
+
+	RifleConfig.SprintStaminaDrainMultiplier = 1.15f;
 
 	RifleConfig.MagazineSize = 25;
 	RifleConfig.InitialReserveAmmo = 75;
@@ -2328,6 +2407,7 @@ void APGCharacter::ApplyWeaponConfig()
 	LeanInterpSpeed = FMath::Max(0.01f, CurrentWeaponConfig.LeanInterpSpeed);
 	LeanWalkSpeedMultiplier = FMath::Clamp(CurrentWeaponConfig.LeanWalkSpeedMultiplier, 0.2f, 1.0f);
 	LeanSpreadPenaltyDegrees = FMath::Max(0.0f, CurrentWeaponConfig.LeanSpreadPenaltyDegrees);
+	SprintStaminaDrainMultiplier = FMath::Max(0.1f, CurrentWeaponConfig.SprintStaminaDrainMultiplier);
 
 	MaxAmmoInMagazine = FMath::Max(1, CurrentWeaponConfig.MagazineSize);
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
@@ -2391,7 +2471,7 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Speeds W/S/A/R/C: %.0f/%.0f/%.0f/%.0f/%.0f | SprintOut: %.2f | Switch: %.2f | Reload: %.2f/%.2f | RecoilPitch: %.2f | RecoilRecovery: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Speeds W/S/A/R/C: %.0f/%.0f/%.0f/%.0f/%.0f | SprintOut: %.2f | Switch: %.2f | Reload: %.2f/%.2f | RecoilPitch: %.2f | RecoilRecovery: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f | StaminaDrain: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
@@ -2412,7 +2492,8 @@ void APGCharacter::ApplyWeaponConfig()
 		RecoilRecoveryPercent,
 		MoveSpreadPenaltyDegrees,
 		MaxSpreadBloomDegrees,
-		CurrentFireSoundPitch
+		CurrentFireSoundPitch,
+		SprintStaminaDrainMultiplier
 	);
 }
 
@@ -2666,13 +2747,19 @@ void APGCharacter::UpdateAmmoHUD()
 			? (static_cast<float>(ShotsHit) / static_cast<float>(ShotsFired)) * 100.0f
 			: 0.0f;
 
+		const FString StaminaStateString = bStaminaExhausted
+			? FString(TEXT("EXHAUSTED"))
+			: FString(TEXT("STAM"));
+
 		const FString AmmoString = FString::Printf(
-			TEXT("Slot %d - %s [%s]\n%d / %d\nK: %d | H: %d/%d | HS: %d | ACC: %.0f%%"),
+			TEXT("Slot %d - %s [%s]\n%d / %d\n%s: %.0f%%\nK: %d | H: %d/%d | HS: %d | ACC: %.0f%%"),
 			CurrentWeaponSlotIndex + 1,
 			*WeaponNameString,
 			*FireModeString,
 			CurrentAmmoInMagazine,
 			ReserveAmmo,
+			*StaminaStateString,
+			MaxStamina > 0.0f ? (CurrentStamina / MaxStamina) * 100.0f : 0.0f,
 			Kills,
 			ShotsHit,
 			ShotsFired,
