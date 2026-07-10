@@ -83,6 +83,31 @@ APGCharacter::APGCharacter()
 		HitMarkerSound = HitMarkerSoundObj.Object;
 	}
 
+	ReloadSound = nullptr;
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> ReloadSoundObj(
+		TEXT("/Game/Audio/S_Reload.S_Reload")
+	);
+
+	if (ReloadSoundObj.Succeeded())
+	{
+		ReloadSound = ReloadSoundObj.Object;
+	}
+
+	EmptyClickSound = nullptr;
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> EmptyClickSoundObj(
+		TEXT("/Game/Audio/S_EmptyClick.S_EmptyClick")
+	);
+
+	if (EmptyClickSoundObj.Succeeded())
+	{
+		EmptyClickSound = EmptyClickSoundObj.Object;
+	}
+
+	EmptyClickCooldown = 0.25f;
+	LastEmptyClickTime = -EmptyClickCooldown;
+
 	// Bullet hole decal
 	BulletHoleDecal = nullptr;
 	BulletHoleSize = FVector(24.0f, 28.0f, 28.0f);
@@ -637,6 +662,8 @@ void APGCharacter::TryFire()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Magazine empty"));
 
+		PlayEmptyClickSound();
+
 		if (ReserveAmmo > 0)
 		{
 			StartReload();
@@ -794,6 +821,7 @@ void APGCharacter::StartReload()
 
 	UE_LOG(LogTemp, Warning, TEXT("Reloading..."));
 	SetReloadHUDVisible(true);
+	PlayReloadSound();
 
 	GetWorldTimerManager().SetTimer(
 		ReloadTimerHandle,
@@ -851,6 +879,47 @@ void APGCharacter::ApplyWeaponVisualRecoil()
 
 	WeaponMesh->SetRelativeLocation(RecoilLocation);
 	WeaponMesh->SetRelativeRotation(RecoilRotation);
+}
+
+void APGCharacter::PlayReloadSound()
+{
+	if (!ReloadSound || !FirstPersonCamera)
+	{
+		return;
+	}
+
+	UGameplayStatics::PlaySoundAtLocation(
+		this,
+		ReloadSound,
+		FirstPersonCamera->GetComponentLocation(),
+		0.8f,
+		1.0f
+	);
+}
+
+void APGCharacter::PlayEmptyClickSound()
+{
+	if (!GetWorld() || !EmptyClickSound || !FirstPersonCamera)
+	{
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+
+	if (CurrentTime - LastEmptyClickTime < EmptyClickCooldown)
+	{
+		return;
+	}
+
+	LastEmptyClickTime = CurrentTime;
+
+	UGameplayStatics::PlaySoundAtLocation(
+		this,
+		EmptyClickSound,
+		FirstPersonCamera->GetComponentLocation(),
+		0.7f,
+		1.0f
+	);
 }
 
 void APGCharacter::InitializeAmmoHUD()

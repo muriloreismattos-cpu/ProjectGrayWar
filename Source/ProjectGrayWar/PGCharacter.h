@@ -112,6 +112,15 @@ private:
 	UPROPERTY()
 	USoundBase* HitMarkerSound;
 
+	UPROPERTY()
+	USoundBase* ReloadSound;
+
+	UPROPERTY()
+	USoundBase* EmptyClickSound;
+
+	float EmptyClickCooldown;
+	float LastEmptyClickTime;
+
 	// Impact visuals
 	UPROPERTY()
 	UMaterialInterface* BulletHoleDecal;
@@ -207,6 +216,8 @@ private:
 
 	void ApplyRecoil();
 	void ApplyWeaponVisualRecoil();
+	void PlayReloadSound();
+	void PlayEmptyClickSound();
 
 	// HUD functions
 	void InitializeAmmoHUD();
