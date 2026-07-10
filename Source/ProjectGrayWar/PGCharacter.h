@@ -17,6 +17,42 @@ class UTextBlock;
 class USoundBase;
 class UMaterialInterface;
 
+USTRUCT(BlueprintType)
+struct FPGWeaponConfig
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	FString WeaponName = TEXT("MP7");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	float FireRate = 10.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	int32 MagazineSize = 30;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	int32 InitialReserveAmmo = 90;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	float ReloadDuration = 2.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	float Damage = 34.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	float HeadshotMultiplier = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	float HipFireSpreadDegrees = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	float AimSpreadDegrees = 0.05f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
+	float SprintSpreadDegrees = 5.0f;
+};
+
 UCLASS()
 class PROJECTGRAYWAR_API APGCharacter : public ACharacter
 {
@@ -126,7 +162,11 @@ private:
 	float TargetFOV;
 	float FOVInterpSpeed;
 
-	// Weapon / Fire tuning
+	// Current weapon config - MP7 for now
+	UPROPERTY(EditAnywhere, Category = "Weapon Config")
+	FPGWeaponConfig CurrentWeaponConfig;
+
+	// Weapon / Fire runtime values
 	float FireRange;
 	float FireRate;
 	float TimeBetweenShots;
@@ -135,12 +175,12 @@ private:
 	bool bIsSprinting;
 	bool bIsAiming;
 
-	// Accuracy / Spread tuning
+	// Accuracy / Spread runtime values
 	float HipFireSpreadDegrees;
 	float AimSpreadDegrees;
 	float SprintSpreadDegrees;
 
-	// Damage tuning
+	// Damage runtime values
 	float WeaponDamage;
 	float HeadshotMultiplier;
 
@@ -274,6 +314,8 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+
+	void ApplyWeaponConfig();
 
 	void StartReload();
 	void FinishReload();

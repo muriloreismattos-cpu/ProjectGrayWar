@@ -45,30 +45,28 @@ APGCharacter::APGCharacter()
 	TargetFOV = NormalFOV;
 	FOVInterpSpeed = 8.0f;
 
+	// Current weapon config - MP7 for now
+	CurrentWeaponConfig.WeaponName = TEXT("MP7");
+	CurrentWeaponConfig.FireRate = 10.0f;
+	CurrentWeaponConfig.MagazineSize = 30;
+	CurrentWeaponConfig.InitialReserveAmmo = 90;
+	CurrentWeaponConfig.ReloadDuration = 2.2f;
+
+	CurrentWeaponConfig.Damage = 34.0f;
+	CurrentWeaponConfig.HeadshotMultiplier = 2.0f;
+
+	// Quanto maior o número, mais o tiro espalha.
+	CurrentWeaponConfig.HipFireSpreadDegrees = 2.0f;
+	CurrentWeaponConfig.AimSpreadDegrees = 0.05f;
+	CurrentWeaponConfig.SprintSpreadDegrees = 5.0f;
+
 	FireRange = 10000.0f;
-	FireRate = 10.0f;
-	TimeBetweenShots = 1.0f / FireRate;
+	ApplyWeaponConfig();
+
 	LastFireTime = -TimeBetweenShots;
 	bIsFiring = false;
 	bIsSprinting = false;
 	bIsAiming = false;
-
-	// Accuracy / Spread tuning
-	// Quanto maior o número, mais o tiro espalha.
-	HipFireSpreadDegrees = 2.0f;
-	AimSpreadDegrees = 0.05f;
-	SprintSpreadDegrees = 5.0f;
-
-	// Damage tuning
-	WeaponDamage = 34.0f;
-	HeadshotMultiplier = 2.0f;
-
-	// Ammo / Reload
-	MaxAmmoInMagazine = 30;
-	CurrentAmmoInMagazine = MaxAmmoInMagazine;
-	ReserveAmmo = 90;
-
-	ReloadDuration = 2.2f;
 	bIsReloading = false;
 
 	// Magazine reload visual animation
@@ -1225,6 +1223,36 @@ void APGCharacter::UpdateMagazineVisualReload(float DeltaTime)
 	}
 
 	WeaponMagazine->SetRelativeLocation(TargetMagazineLocation);
+}
+
+void APGCharacter::ApplyWeaponConfig()
+{
+	FireRate = FMath::Max(0.01f, CurrentWeaponConfig.FireRate);
+	TimeBetweenShots = 1.0f / FireRate;
+
+	MaxAmmoInMagazine = FMath::Max(1, CurrentWeaponConfig.MagazineSize);
+	CurrentAmmoInMagazine = MaxAmmoInMagazine;
+	ReserveAmmo = FMath::Max(0, CurrentWeaponConfig.InitialReserveAmmo);
+
+	ReloadDuration = FMath::Max(0.01f, CurrentWeaponConfig.ReloadDuration);
+
+	WeaponDamage = FMath::Max(0.0f, CurrentWeaponConfig.Damage);
+	HeadshotMultiplier = FMath::Max(1.0f, CurrentWeaponConfig.HeadshotMultiplier);
+
+	HipFireSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.HipFireSpreadDegrees);
+	AimSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.AimSpreadDegrees);
+	SprintSpreadDegrees = FMath::Max(0.0f, CurrentWeaponConfig.SprintSpreadDegrees);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Weapon config applied: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d"),
+		*CurrentWeaponConfig.WeaponName,
+		WeaponDamage,
+		FireRate,
+		MaxAmmoInMagazine,
+		ReserveAmmo
+	);
 }
 
 void APGCharacter::StartReload()
