@@ -70,6 +70,13 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.VisualPitchKick = -1.6f;
 	CurrentWeaponConfig.VisualYawKick = 0.55f;
 
+	// Feedback da MP7
+	CurrentWeaponConfig.FireSoundVolume = 0.34f;
+	CurrentWeaponConfig.FireSoundPitch = 1.08f;
+	CurrentWeaponConfig.MuzzleFlashIntensity = 4200.0f;
+	CurrentWeaponConfig.MuzzleFlashRadius = 75.0f;
+	CurrentWeaponConfig.MuzzleFlashTime = 0.035f;
+
 	FireRange = 10000.0f;
 	ApplyWeaponConfig();
 
@@ -109,6 +116,10 @@ APGCharacter::APGCharacter()
 
 	// Muzzle flash tuning
 	MuzzleFlashDuration = 0.04f;
+	CurrentFireSoundVolume = 0.35f;
+	CurrentFireSoundPitch = 1.0f;
+	CurrentMuzzleFlashIntensity = 4500.0f;
+	CurrentMuzzleFlashRadius = 90.0f;
 
 	FireSound = nullptr;
 
@@ -1058,8 +1069,8 @@ void APGCharacter::Fire()
 			this,
 			FireSound,
 			FirstPersonCamera->GetComponentLocation(),
-			0.35f,
-			1.0f
+			CurrentFireSoundVolume,
+			CurrentFireSoundPitch
 		);
 	}
 
@@ -1293,6 +1304,12 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.VisualPitchKick = -1.6f;
 	MP7Config.VisualYawKick = 0.55f;
 
+	MP7Config.FireSoundVolume = 0.34f;
+	MP7Config.FireSoundPitch = 1.08f;
+	MP7Config.MuzzleFlashIntensity = 4200.0f;
+	MP7Config.MuzzleFlashRadius = 75.0f;
+	MP7Config.MuzzleFlashTime = 0.035f;
+
 	WeaponInventory.Add(MP7Config);
 
 	FPGWeaponConfig RifleConfig;
@@ -1317,6 +1334,12 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.VisualKickUp = 2.8f;
 	RifleConfig.VisualPitchKick = -3.0f;
 	RifleConfig.VisualYawKick = 0.95f;
+
+	RifleConfig.FireSoundVolume = 0.48f;
+	RifleConfig.FireSoundPitch = 0.88f;
+	RifleConfig.MuzzleFlashIntensity = 6800.0f;
+	RifleConfig.MuzzleFlashRadius = 105.0f;
+	RifleConfig.MuzzleFlashTime = 0.045f;
 
 	WeaponInventory.Add(RifleConfig);
 
@@ -1565,16 +1588,29 @@ void APGCharacter::ApplyWeaponConfig()
 	WeaponVisualPitchKick = CurrentWeaponConfig.VisualPitchKick;
 	WeaponVisualYawKick = FMath::Max(0.0f, CurrentWeaponConfig.VisualYawKick);
 
+	CurrentFireSoundVolume = FMath::Max(0.0f, CurrentWeaponConfig.FireSoundVolume);
+	CurrentFireSoundPitch = FMath::Max(0.01f, CurrentWeaponConfig.FireSoundPitch);
+	CurrentMuzzleFlashIntensity = FMath::Max(0.0f, CurrentWeaponConfig.MuzzleFlashIntensity);
+	CurrentMuzzleFlashRadius = FMath::Max(1.0f, CurrentWeaponConfig.MuzzleFlashRadius);
+	MuzzleFlashDuration = FMath::Max(0.001f, CurrentWeaponConfig.MuzzleFlashTime);
+
+	if (MuzzleFlashLight)
+	{
+		MuzzleFlashLight->SetIntensity(CurrentMuzzleFlashIntensity);
+		MuzzleFlashLight->SetAttenuationRadius(CurrentMuzzleFlashRadius);
+	}
+
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Damage: %.1f | FireRate: %.1f | Mag: %d | Reserve: %d | RecoilPitch: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		WeaponDamage,
 		FireRate,
 		MaxAmmoInMagazine,
 		ReserveAmmo,
-		RecoilPitch
+		RecoilPitch,
+		CurrentFireSoundPitch
 	);
 }
 

@@ -74,6 +74,21 @@ struct FPGWeaponConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Recoil")
 	float VisualYawKick = 0.7f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Feedback")
+	float FireSoundVolume = 0.35f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Feedback")
+	float FireSoundPitch = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Feedback")
+	float MuzzleFlashIntensity = 4500.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Feedback")
+	float MuzzleFlashRadius = 90.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Feedback")
+	float MuzzleFlashTime = 0.04f;
 };
 
 UCLASS()
@@ -143,6 +158,12 @@ private:
 
 	FTimerHandle MuzzleFlashTimerHandle;
 	float MuzzleFlashDuration;
+
+	// Weapon feedback runtime values
+	float CurrentFireSoundVolume;
+	float CurrentFireSoundPitch;
+	float CurrentMuzzleFlashIntensity;
+	float CurrentMuzzleFlashRadius;
 
 	// Enhanced Input
 	UPROPERTY()
