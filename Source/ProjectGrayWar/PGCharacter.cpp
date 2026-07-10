@@ -35,6 +35,10 @@ APGCharacter::APGCharacter()
 	WalkSpeed = 600.0f;
 	SprintSpeed = 820.0f;
 	AimWalkSpeed = 420.0f;
+	ReloadWalkSpeed = 420.0f;
+
+	SprintOutFireDelay = 0.12f;
+	LastSprintEndTime = -999.0f;
 
 	// Look sensitivity tuning
 	LookSensitivity = 1.0f;
@@ -50,6 +54,17 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.WeaponName = TEXT("MP7");
 	CurrentWeaponConfig.FireRate = 10.0f;
 	CurrentWeaponConfig.bAutomaticFire = true;
+
+	// Handling da MP7
+	CurrentWeaponConfig.WeaponWalkSpeed = 610.0f;
+	CurrentWeaponConfig.WeaponSprintSpeed = 840.0f;
+	CurrentWeaponConfig.WeaponAimWalkSpeed = 455.0f;
+	CurrentWeaponConfig.WeaponReloadWalkSpeed = 470.0f;
+	CurrentWeaponConfig.SprintOutFireDelay = 0.10f;
+	CurrentWeaponConfig.WeaponAimInterpSpeed = 17.0f;
+	CurrentWeaponConfig.WeaponSwitchDuration = 0.34f;
+	CurrentWeaponConfig.WeaponSwitchInterpSpeed = 14.5f;
+
 	CurrentWeaponConfig.MagazineSize = 30;
 	CurrentWeaponConfig.InitialReserveAmmo = 90;
 	CurrentWeaponConfig.ReloadDuration = 2.2f;
@@ -969,7 +984,14 @@ void APGCharacter::StartSprint()
 
 void APGCharacter::StopSprint()
 {
+	const bool bWasSprinting = bIsSprinting;
+
 	bIsSprinting = false;
+
+	if (bWasSprinting && GetWorld())
+	{
+		LastSprintEndTime = GetWorld()->GetTimeSeconds();
+	}
 
 	if (bIsAiming)
 	{
@@ -1038,28 +1060,103 @@ void APGCharacter::StartFire()
 		return;
 	}
 
+	bIsFiring = true;
+
 	if (bIsSprinting)
 	{
 		bIsSprinting = false;
 
+		if (GetWorld())
+		{
+			LastSprintEndTime = GetWorld()->GetTimeSeconds();
+
+			GetWorldTimerManager().ClearTimer(SprintOutFireTimerHandle);
+			GetWorldTimerManager().SetTimer(
+				SprintOutFireTimerHandle,
+				this,
+				&APGCharacter::FireAfterSprintOutDelay,
+				SprintOutFireDelay,
+				false
+			);
+		}
+
 		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 		UpdateTargetFOV();
 		UpdateCrosshairVisibility();
+		return;
 	}
 
-	bIsFiring = true;
+	if (GetWorld())
+	{
+		const float CurrentTime = GetWorld()->GetTimeSeconds();
+		const float TimeSinceSprint = CurrentTime - LastSprintEndTime;
+
+		if (TimeSinceSprint < SprintOutFireDelay)
+		{
+			const float RemainingDelay = SprintOutFireDelay - TimeSinceSprint;
+
+			GetWorldTimerManager().ClearTimer(SprintOutFireTimerHandle);
+			GetWorldTimerManager().SetTimer(
+				SprintOutFireTimerHandle,
+				this,
+				&APGCharacter::FireAfterSprintOutDelay,
+				RemainingDelay,
+				false
+			);
+
+			return;
+		}
+	}
+
 	TryFire();
 }
 
 void APGCharacter::StopFire()
 {
 	bIsFiring = false;
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(SprintOutFireTimerHandle);
+	}
+}
+
+void APGCharacter::FireAfterSprintOutDelay()
+{
+	if (!bIsFiring || bIsReloading || bIsSwitchingWeapon)
+	{
+		return;
+	}
+
+	TryFire();
 }
 
 void APGCharacter::TryFire()
 {
 	if (!GetWorld() || bIsReloading || bIsSwitchingWeapon)
 	{
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+	const float TimeSinceSprint = CurrentTime - LastSprintEndTime;
+
+	if (TimeSinceSprint < SprintOutFireDelay)
+	{
+		if (bIsFiring)
+		{
+			const float RemainingDelay = SprintOutFireDelay - TimeSinceSprint;
+
+			GetWorldTimerManager().ClearTimer(SprintOutFireTimerHandle);
+			GetWorldTimerManager().SetTimer(
+				SprintOutFireTimerHandle,
+				this,
+				&APGCharacter::FireAfterSprintOutDelay,
+				RemainingDelay,
+				false
+			);
+		}
+
 		return;
 	}
 
@@ -1076,8 +1173,6 @@ void APGCharacter::TryFire()
 
 		return;
 	}
-
-	const float CurrentTime = GetWorld()->GetTimeSeconds();
 
 	if (CurrentTime - LastFireTime < TimeBetweenShots)
 	{
@@ -1400,6 +1495,16 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.WeaponName = TEXT("MP7");
 	MP7Config.FireRate = 10.0f;
 	MP7Config.bAutomaticFire = true;
+
+	MP7Config.WeaponWalkSpeed = 610.0f;
+	MP7Config.WeaponSprintSpeed = 840.0f;
+	MP7Config.WeaponAimWalkSpeed = 455.0f;
+	MP7Config.WeaponReloadWalkSpeed = 470.0f;
+	MP7Config.SprintOutFireDelay = 0.10f;
+	MP7Config.WeaponAimInterpSpeed = 17.0f;
+	MP7Config.WeaponSwitchDuration = 0.34f;
+	MP7Config.WeaponSwitchInterpSpeed = 14.5f;
+
 	MP7Config.MagazineSize = 30;
 	MP7Config.InitialReserveAmmo = 90;
 	MP7Config.ReloadDuration = 2.2f;
@@ -1449,6 +1554,16 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.WeaponName = TEXT("Rifle Test");
 	RifleConfig.FireRate = 7.0f;
 	RifleConfig.bAutomaticFire = false;
+
+	RifleConfig.WeaponWalkSpeed = 570.0f;
+	RifleConfig.WeaponSprintSpeed = 790.0f;
+	RifleConfig.WeaponAimWalkSpeed = 360.0f;
+	RifleConfig.WeaponReloadWalkSpeed = 390.0f;
+	RifleConfig.SprintOutFireDelay = 0.18f;
+	RifleConfig.WeaponAimInterpSpeed = 10.5f;
+	RifleConfig.WeaponSwitchDuration = 0.56f;
+	RifleConfig.WeaponSwitchInterpSpeed = 9.5f;
+
 	RifleConfig.MagazineSize = 25;
 	RifleConfig.InitialReserveAmmo = 75;
 	RifleConfig.ReloadDuration = 2.45f;
@@ -1630,6 +1745,9 @@ void APGCharacter::EquipWeaponConfig(const FPGWeaponConfig& NewWeaponConfig)
 
 	PendingWeaponConfig = NewWeaponConfig;
 
+	WeaponSwitchDuration = FMath::Max(0.01f, PendingWeaponConfig.WeaponSwitchDuration);
+	WeaponSwitchInterpSpeed = FMath::Max(0.01f, PendingWeaponConfig.WeaponSwitchInterpSpeed);
+
 	bIsSwitchingWeapon = true;
 	bIsReloading = false;
 	bIsEmptyReload = false;
@@ -1750,6 +1868,15 @@ void APGCharacter::ApplyWeaponConfig()
 	bCurrentWeaponAutomaticFire = CurrentWeaponConfig.bAutomaticFire;
 	TimeBetweenShots = 1.0f / FireRate;
 
+	WalkSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponWalkSpeed);
+	SprintSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponSprintSpeed);
+	AimWalkSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponAimWalkSpeed);
+	ReloadWalkSpeed = FMath::Max(1.0f, CurrentWeaponConfig.WeaponReloadWalkSpeed);
+	SprintOutFireDelay = FMath::Max(0.0f, CurrentWeaponConfig.SprintOutFireDelay);
+	WeaponAimInterpSpeed = FMath::Max(0.01f, CurrentWeaponConfig.WeaponAimInterpSpeed);
+	WeaponSwitchDuration = FMath::Max(0.01f, CurrentWeaponConfig.WeaponSwitchDuration);
+	WeaponSwitchInterpSpeed = FMath::Max(0.01f, CurrentWeaponConfig.WeaponSwitchInterpSpeed);
+
 	MaxAmmoInMagazine = FMath::Max(1, CurrentWeaponConfig.MagazineSize);
 	CurrentAmmoInMagazine = MaxAmmoInMagazine;
 	ReserveAmmo = FMath::Max(0, CurrentWeaponConfig.InitialReserveAmmo);
@@ -1803,7 +1930,7 @@ void APGCharacter::ApplyWeaponConfig()
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Reload: %.2f/%.2f | RecoilPitch: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
+		TEXT("Weapon config applied: %s | Mode: %s | Damage: %.1f-%.1f | FireRate: %.1f | Mag: %d | Reserve: %d | Speeds W/S/A/R: %.0f/%.0f/%.0f/%.0f | SprintOut: %.2f | Switch: %.2f | Reload: %.2f/%.2f | RecoilPitch: %.2f | MoveSpread: %.2f | BloomMax: %.2f | SoundPitch: %.2f"),
 		*CurrentWeaponConfig.WeaponName,
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI"),
 		WeaponDamage,
@@ -1811,6 +1938,12 @@ void APGCharacter::ApplyWeaponConfig()
 		FireRate,
 		MaxAmmoInMagazine,
 		ReserveAmmo,
+		WalkSpeed,
+		SprintSpeed,
+		AimWalkSpeed,
+		ReloadWalkSpeed,
+		SprintOutFireDelay,
+		WeaponSwitchDuration,
 		TacticalReloadDuration,
 		EmptyReloadDuration,
 		RecoilPitch,
@@ -1854,7 +1987,7 @@ void APGCharacter::StartReload()
 		ReloadStartTime = GetWorld()->GetTimeSeconds();
 	}
 
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = ReloadWalkSpeed;
 	UpdateTargetFOV();
 
 	UE_LOG(
@@ -1892,6 +2025,8 @@ void APGCharacter::FinishReload()
 	UE_LOG(LogTemp, Warning, TEXT("Reload complete. Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
 
 	SaveCurrentWeaponAmmo();
+
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 
 	SetReloadHUDVisible(false);
 	UpdateAmmoHUD();

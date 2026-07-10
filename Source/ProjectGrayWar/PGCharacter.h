@@ -33,6 +33,30 @@ struct FPGWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	bool bAutomaticFire = true;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponWalkSpeed = 600.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponSprintSpeed = 820.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponAimWalkSpeed = 420.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponReloadWalkSpeed = 420.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float SprintOutFireDelay = 0.12f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponAimInterpSpeed = 14.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponSwitchDuration = 0.45f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|Handling")
+	float WeaponSwitchInterpSpeed = 12.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	int32 MagazineSize = 30;
 
@@ -248,6 +272,12 @@ private:
 	float WalkSpeed;
 	float SprintSpeed;
 	float AimWalkSpeed;
+	float ReloadWalkSpeed;
+
+	// Sprint-out / weapon handling runtime values
+	float SprintOutFireDelay;
+	float LastSprintEndTime;
+	FTimerHandle SprintOutFireTimerHandle;
 
 	// Look sensitivity tuning
 	float LookSensitivity;
@@ -452,6 +482,7 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+	void FireAfterSprintOutDelay();
 	float CalculateWeaponDamageByDistance(float Distance) const;
 	void UpdateSpreadBloom(float DeltaTime);
 
