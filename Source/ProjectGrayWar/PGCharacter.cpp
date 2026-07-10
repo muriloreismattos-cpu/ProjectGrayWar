@@ -170,8 +170,8 @@ APGCharacter::APGCharacter()
 	// X = frente/trás
 	// Y = esquerda/direita
 	// Z = cima/baixo
-	WeaponSprintLocation = FVector(22.0f, 32.0f, -34.0f);
-	WeaponSprintRotation = FRotator(-10.0f, 105.0f, 10.0f);
+	WeaponSprintLocation = FVector(20.0f, -4.0f, -36.0f);
+	WeaponSprintRotation = FRotator(8.0f, 78.0f, -18.0f);
 
 	WeaponVisualReturnSpeed = 18.0f;
 	WeaponReloadInterpSpeed = 8.0f;
