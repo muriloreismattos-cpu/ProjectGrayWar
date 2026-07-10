@@ -6,10 +6,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/DecalComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
-#include "Components/DecalComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
@@ -88,9 +88,20 @@ APGCharacter::APGCharacter()
 		BulletHoleDecal = BulletHoleDecalObj.Object;
 	}
 
+	// Camera recoil tuning
 	RecoilPitch = 0.45f;
 	RecoilYawMin = -0.15f;
 	RecoilYawMax = 0.15f;
+
+	// Weapon visual recoil tuning
+	WeaponRestLocation = FVector(28.0f, 24.0f, -25.0f);
+	WeaponRestRotation = FRotator(0.0f, 90.0f, 0.0f);
+
+	WeaponVisualReturnSpeed = 18.0f;
+	WeaponVisualKickBack = -4.0f;
+	WeaponVisualKickUp = 2.0f;
+	WeaponVisualPitchKick = -2.0f;
+	WeaponVisualYawKick = 0.7f;
 
 	// Crosshair UI
 	CrosshairWidget = nullptr;
@@ -152,8 +163,8 @@ APGCharacter::APGCharacter()
 	// X = para frente
 	// Y = direita/esquerda
 	// Z = cima/baixo
-	WeaponMesh->SetRelativeLocation(FVector(28.0f, 24.0f, -25.0f));
-	WeaponMesh->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+	WeaponMesh->SetRelativeLocation(WeaponRestLocation);
+	WeaponMesh->SetRelativeRotation(WeaponRestRotation);
 	WeaponMesh->SetRelativeScale3D(FVector(1.1f));
 
 	// Arma visual apenas, sem atrapalhar colisão/tiro
@@ -164,10 +175,9 @@ APGCharacter::APGCharacter()
 	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlashLight"));
 	MuzzleFlashLight->SetupAttachment(WeaponMesh);
 
-	// Posição temporária do clarão em relação à arma
-	// X = para frente da arma
-	// Y = direita/esquerda da arma
-	// Z = cima/baixo da arma
+	// Posição temporária do clarão em relação à arma.
+	// Como a arma está rotacionada em Yaw 90,
+	// o cano está sendo tratado como eixo Y negativo da mesh.
 	MuzzleFlashLight->SetRelativeLocation(FVector(0.0f, -70.0f, 2.0f));
 
 	// Luz curta para parecer clarão do cano, não luz vindo do corpo
@@ -311,6 +321,27 @@ void APGCharacter::Tick(float DeltaTime)
 		const float CurrentFOV = FirstPersonCamera->FieldOfView;
 		const float NewFOV = FMath::FInterpTo(CurrentFOV, TargetFOV, DeltaTime, FOVInterpSpeed);
 		FirstPersonCamera->SetFieldOfView(NewFOV);
+	}
+
+	// Retorno suave da arma para a posição normal depois do tranco visual
+	if (WeaponMesh)
+	{
+		const FVector NewWeaponLocation = FMath::VInterpTo(
+			WeaponMesh->GetRelativeLocation(),
+			WeaponRestLocation,
+			DeltaTime,
+			WeaponVisualReturnSpeed
+		);
+
+		const FRotator NewWeaponRotation = FMath::RInterpTo(
+			WeaponMesh->GetRelativeRotation(),
+			WeaponRestRotation,
+			DeltaTime,
+			WeaponVisualReturnSpeed
+		);
+
+		WeaponMesh->SetRelativeLocation(NewWeaponLocation);
+		WeaponMesh->SetRelativeRotation(NewWeaponRotation);
 	}
 
 	if (bIsFiring)
@@ -535,6 +566,7 @@ void APGCharacter::Fire()
 	}
 
 	ApplyRecoil();
+	ApplyWeaponVisualRecoil();
 }
 
 void APGCharacter::ApplyRecoil()
@@ -543,6 +575,31 @@ void APGCharacter::ApplyRecoil()
 
 	const float RandomYaw = FMath::FRandRange(RecoilYawMin, RecoilYawMax);
 	AddControllerYawInput(RandomYaw);
+}
+
+void APGCharacter::ApplyWeaponVisualRecoil()
+{
+	if (!WeaponMesh)
+	{
+		return;
+	}
+
+	const FVector RecoilLocation = WeaponRestLocation + FVector(
+		WeaponVisualKickBack,
+		0.0f,
+		WeaponVisualKickUp
+	);
+
+	const float RandomYaw = FMath::FRandRange(-WeaponVisualYawKick, WeaponVisualYawKick);
+
+	const FRotator RecoilRotation = WeaponRestRotation + FRotator(
+		WeaponVisualPitchKick,
+		RandomYaw,
+		0.0f
+	);
+
+	WeaponMesh->SetRelativeLocation(RecoilLocation);
+	WeaponMesh->SetRelativeRotation(RecoilRotation);
 }
 
 void APGCharacter::ShowHitMarker()

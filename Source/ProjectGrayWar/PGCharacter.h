@@ -105,10 +105,20 @@ private:
 	FVector BulletHoleSize;
 	float BulletHoleLifeSpan;
 
-	// Recoil tuning - temporário universal, depois vai para cada arma
+	// Camera recoil tuning - temporário universal, depois vai para cada arma
 	float RecoilPitch;
 	float RecoilYawMin;
 	float RecoilYawMax;
+
+	// Weapon visual recoil tuning
+	FVector WeaponRestLocation;
+	FRotator WeaponRestRotation;
+
+	float WeaponVisualReturnSpeed;
+	float WeaponVisualKickBack;
+	float WeaponVisualKickUp;
+	float WeaponVisualPitchKick;
+	float WeaponVisualYawKick;
 
 	// Crosshair UI
 	UPROPERTY()
@@ -143,6 +153,7 @@ private:
 	void Fire();
 
 	void ApplyRecoil();
+	void ApplyWeaponVisualRecoil();
 
 	// Hitmarker functions
 	void ShowHitMarker();
