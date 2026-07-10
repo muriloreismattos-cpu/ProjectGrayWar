@@ -106,7 +106,12 @@ APGCharacter::APGCharacter()
 	WeaponRestLocation = FVector(28.0f, 24.0f, -25.0f);
 	WeaponRestRotation = FRotator(0.0f, 90.0f, 0.0f);
 
+	// Posição visual da arma durante reload
+	WeaponReloadLocation = FVector(18.0f, 30.0f, -45.0f);
+	WeaponReloadRotation = FRotator(-12.0f, 105.0f, 8.0f);
+
 	WeaponVisualReturnSpeed = 18.0f;
+	WeaponReloadInterpSpeed = 8.0f;
 	WeaponVisualKickBack = -4.0f;
 	WeaponVisualKickUp = 2.0f;
 	WeaponVisualPitchKick = -2.0f;
@@ -354,18 +359,22 @@ void APGCharacter::Tick(float DeltaTime)
 	// Retorno suave da arma para a posição normal depois do tranco visual
 	if (WeaponMesh)
 	{
+		const FVector TargetWeaponLocation = bIsReloading ? WeaponReloadLocation : WeaponRestLocation;
+		const FRotator TargetWeaponRotation = bIsReloading ? WeaponReloadRotation : WeaponRestRotation;
+		const float CurrentInterpSpeed = bIsReloading ? WeaponReloadInterpSpeed : WeaponVisualReturnSpeed;
+
 		const FVector NewWeaponLocation = FMath::VInterpTo(
 			WeaponMesh->GetRelativeLocation(),
-			WeaponRestLocation,
+			TargetWeaponLocation,
 			DeltaTime,
-			WeaponVisualReturnSpeed
+			CurrentInterpSpeed
 		);
 
 		const FRotator NewWeaponRotation = FMath::RInterpTo(
 			WeaponMesh->GetRelativeRotation(),
-			WeaponRestRotation,
+			TargetWeaponRotation,
 			DeltaTime,
-			WeaponVisualReturnSpeed
+			CurrentInterpSpeed
 		);
 
 		WeaponMesh->SetRelativeLocation(NewWeaponLocation);
