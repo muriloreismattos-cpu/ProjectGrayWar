@@ -7,6 +7,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/TextBlock.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
@@ -114,6 +115,12 @@ APGCharacter::APGCharacter()
 	// Crosshair UI
 	CrosshairWidget = nullptr;
 	CrosshairWidgetClass = nullptr;
+
+	// Ammo HUD UI
+	AmmoHUDWidget = nullptr;
+	AmmoHUDWidgetClass = nullptr;
+	AmmoText = nullptr;
+	ReloadText = nullptr;
 
 	// Hitmarker UI
 	HitMarkerWidget = nullptr;
@@ -303,6 +310,8 @@ void APGCharacter::BeginPlay()
 	{
 		UE_LOG(LogTemp, Error, TEXT("Failed to load WBP_Crosshair at /Game/UI/WBP_Crosshair.WBP_Crosshair_C"));
 	}
+
+	InitializeAmmoHUD();
 
 	if (HitMarkerWidgetClass)
 	{
@@ -521,6 +530,7 @@ void APGCharacter::Fire()
 	CurrentAmmoInMagazine--;
 
 	UE_LOG(LogTemp, Warning, TEXT("Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
+	UpdateAmmoHUD();
 
 	ShowMuzzleFlash();
 
@@ -642,6 +652,7 @@ void APGCharacter::StartReload()
 	bIsFiring = false;
 
 	UE_LOG(LogTemp, Warning, TEXT("Reloading..."));
+	SetReloadHUDVisible(true);
 
 	GetWorldTimerManager().SetTimer(
 		ReloadTimerHandle,
@@ -663,6 +674,9 @@ void APGCharacter::FinishReload()
 	bIsReloading = false;
 
 	UE_LOG(LogTemp, Warning, TEXT("Reload complete. Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
+
+	SetReloadHUDVisible(false);
+	UpdateAmmoHUD();
 }
 
 void APGCharacter::ApplyRecoil()
@@ -696,6 +710,75 @@ void APGCharacter::ApplyWeaponVisualRecoil()
 
 	WeaponMesh->SetRelativeLocation(RecoilLocation);
 	WeaponMesh->SetRelativeRotation(RecoilRotation);
+}
+
+void APGCharacter::InitializeAmmoHUD()
+{
+	if (!AmmoHUDWidgetClass)
+	{
+		AmmoHUDWidgetClass = LoadClass<UUserWidget>(
+			nullptr,
+			TEXT("/Game/UI/WBP_AmmoHUD.WBP_AmmoHUD_C")
+		);
+	}
+
+	if (AmmoHUDWidgetClass)
+	{
+		AmmoHUDWidget = CreateWidget<UUserWidget>(GetWorld(), AmmoHUDWidgetClass);
+
+		if (AmmoHUDWidget)
+		{
+			AmmoHUDWidget->AddToViewport(5);
+
+			AmmoText = Cast<UTextBlock>(AmmoHUDWidget->GetWidgetFromName(TEXT("AmmoText")));
+			ReloadText = Cast<UTextBlock>(AmmoHUDWidget->GetWidgetFromName(TEXT("ReloadText")));
+
+			if (!AmmoText)
+			{
+				UE_LOG(LogTemp, Error, TEXT("AmmoText not found in WBP_AmmoHUD"));
+			}
+
+			if (!ReloadText)
+			{
+				UE_LOG(LogTemp, Error, TEXT("ReloadText not found in WBP_AmmoHUD"));
+			}
+
+			SetReloadHUDVisible(false);
+			UpdateAmmoHUD();
+
+			UE_LOG(LogTemp, Warning, TEXT("Ammo HUD loaded and added to viewport"));
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Failed to create AmmoHUDWidget"));
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("Failed to load WBP_AmmoHUD at /Game/UI/WBP_AmmoHUD.WBP_AmmoHUD_C"));
+	}
+}
+
+void APGCharacter::UpdateAmmoHUD()
+{
+	if (AmmoText)
+	{
+		const FString AmmoString = FString::Printf(
+			TEXT("%d / %d"),
+			CurrentAmmoInMagazine,
+			ReserveAmmo
+		);
+
+		AmmoText->SetText(FText::FromString(AmmoString));
+	}
+}
+
+void APGCharacter::SetReloadHUDVisible(bool bVisible)
+{
+	if (ReloadText)
+	{
+		ReloadText->SetVisibility(bVisible ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+	}
 }
 
 void APGCharacter::ShowHitMarker()

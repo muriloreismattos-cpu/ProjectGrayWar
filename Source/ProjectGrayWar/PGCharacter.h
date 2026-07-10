@@ -13,6 +13,7 @@ class UStaticMeshComponent;
 class UInputMappingContext;
 class UInputAction;
 class UUserWidget;
+class UTextBlock;
 class USoundBase;
 class UMaterialInterface;
 
@@ -140,6 +141,19 @@ private:
 	UPROPERTY()
 	UUserWidget* CrosshairWidget;
 
+	// Ammo HUD UI
+	UPROPERTY()
+	TSubclassOf<UUserWidget> AmmoHUDWidgetClass;
+
+	UPROPERTY()
+	UUserWidget* AmmoHUDWidget;
+
+	UPROPERTY()
+	UTextBlock* AmmoText;
+
+	UPROPERTY()
+	UTextBlock* ReloadText;
+
 	// Hitmarker UI
 	UPROPERTY()
 	TSubclassOf<UUserWidget> HitMarkerWidgetClass;
@@ -170,6 +184,11 @@ private:
 
 	void ApplyRecoil();
 	void ApplyWeaponVisualRecoil();
+
+	// HUD functions
+	void InitializeAmmoHUD();
+	void UpdateAmmoHUD();
+	void SetReloadHUDVisible(bool bVisible);
 
 	// Hitmarker functions
 	void ShowHitMarker();
