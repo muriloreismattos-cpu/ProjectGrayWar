@@ -13,6 +13,8 @@ class APGEnemySpawnPoint;
 class APGRusherEnemyBot;
 class APGHeavyEnemyBot;
 class APGMarksmanEnemyBot;
+class APGShotgunEnemyBot;
+class APGEliteEnemyBot;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGAdvancedWaveSpawner : public AActor
@@ -45,6 +47,12 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Enemy Classes")
 	TSubclassOf<APGEnemyBot> MarksmanBotClass;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy Classes")
+	TSubclassOf<APGEnemyBot> ShotgunBotClass;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy Classes")
+	TSubclassOf<APGEnemyBot> EliteBotClass;
 
 	UPROPERTY(EditAnywhere, Category = "Advanced Waves")
 	bool bAutoStart;

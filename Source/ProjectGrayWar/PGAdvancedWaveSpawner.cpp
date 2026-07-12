@@ -5,6 +5,8 @@
 #include "PGEnemySpawnPoint.h"
 #include "PGHeavyEnemyBot.h"
 #include "PGMarksmanEnemyBot.h"
+#include "PGShotgunEnemyBot.h"
+#include "PGEliteEnemyBot.h"
 #include "PGRusherEnemyBot.h"
 
 #include "Components/SceneComponent.h"
@@ -21,6 +23,8 @@ APGAdvancedWaveSpawner::APGAdvancedWaveSpawner()
 	RusherBotClass = APGRusherEnemyBot::StaticClass();
 	HeavyBotClass = APGHeavyEnemyBot::StaticClass();
 	MarksmanBotClass = APGMarksmanEnemyBot::StaticClass();
+	ShotgunBotClass = APGShotgunEnemyBot::StaticClass();
+	EliteBotClass = APGEliteEnemyBot::StaticClass();
 
 	bAutoStart = true;
 	StartingWave = 1;
@@ -207,19 +211,32 @@ void APGAdvancedWaveSpawner::SpawnWave(int32 EnemyCount)
 
 TSubclassOf<APGEnemyBot> APGAdvancedWaveSpawner::ChooseEnemyClassForIndex(int32 Index) const
 {
-	// Wave 1: rifle + rusher.
-	// Wave 2+: marksman começa a aparecer.
-	// Wave 3+: heavy começa a aparecer.
+	// Package 41:
+	// A cada 5 waves entra um elite como mini-boss de pressao.
+	if (CurrentWave >= 5 && EliteBotClass && Index == 0)
+	{
+		return EliteBotClass;
+	}
+
+	// Shotgun aparece depois da wave 2 para pressionar cover e smoke.
+	if (CurrentWave >= 2 && ShotgunBotClass && Index % 4 == 3)
+	{
+		return ShotgunBotClass;
+	}
+
+	// Wave 3+: heavy entra como parede de HP.
 	if (CurrentWave >= 3 && HeavyBotClass && Index % 6 == 0)
 	{
 		return HeavyBotClass;
 	}
 
+	// Wave 2+: marksman segura distancia.
 	if (CurrentWave >= 2 && MarksmanBotClass && Index % 5 == 1)
 	{
 		return MarksmanBotClass;
 	}
 
+	// Rusher continua entrando para quebrar zona segura.
 	if (RusherBotClass && Index % 3 == 2)
 	{
 		return RusherBotClass;
@@ -227,6 +244,7 @@ TSubclassOf<APGEnemyBot> APGAdvancedWaveSpawner::ChooseEnemyClassForIndex(int32 
 
 	return RifleBotClass;
 }
+
 
 void APGAdvancedWaveSpawner::CheckWaveState()
 {
