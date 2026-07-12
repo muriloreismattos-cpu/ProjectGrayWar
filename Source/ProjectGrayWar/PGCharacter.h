@@ -239,6 +239,7 @@ public:
 	bool AddArmor(float Amount);
 	bool ApplyPlayerDamage(float DamageAmount, AActor* DamageCauser);
 	void AddScore(int32 Amount, const FString& Reason);
+	void SetRespawnPoint(const FVector& NewRespawnLocation, const FRotator& NewRespawnRotation);
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -499,7 +500,7 @@ private:
 	FVector BulletHoleSize;
 	float BulletHoleLifeSpan;
 
-	// Camera recoil tuning - temporÃƒÆ’Ã‚Â¡rio universal, depois vai para cada arma
+	// Camera recoil tuning - temporÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡rio universal, depois vai para cada arma
 	float RecoilPitch;
 	float RecoilYawMin;
 	float RecoilYawMax;
