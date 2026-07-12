@@ -1,11 +1,13 @@
 #include "PGPrototypeArenaBuilder.h"
 
 #include "PGArenaAtmosphereDecorator.h"
+#include "PGCharacter.h"
 #include "PGArtilleryStrikeZone.h"
 #include "PGAdvancedWaveSpawner.h"
 #include "PGBattlefieldHazardSpawner.h"
 #include "PGBattlefieldPropsSpawner.h"
 #include "PGCheckpointZone.h"
+#include "PGDestructibleCover.h"
 #include "PGCombatPickup.h"
 #include "PGEnemySpawnPoint.h"
 #include "PGExplosiveBarrel.h"
@@ -22,6 +24,8 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/Controller.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -36,6 +40,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnEnemySystem = true;
 	bSpawnExplosiveBarrels = true;
 	bSpawnPickups = true;
+	bSpawnDestructibleCover = true;
 	bSpawnMissionDirector = true;
 	bSpawnAtmosphereDecorator = true;
 	bSpawnBattlefieldHazards = true;
@@ -44,9 +49,15 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnArtilleryStrikeZone = true;
 	bSpawnSmokeScreens = true;
 	bSpawnIntelObjectives = true;
+	bMovePlayerToArenaStart = true;
+	PlayerStartLocalLocation = FVector(-1750.0f, -1050.0f, 130.0f);
+	PlayerStartYaw = 35.0f;
+	MaxPlayerStartMoveAttempts = 20;
+	PlayerStartMoveRetryDelay = 0.10f;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
+	CurrentPlayerStartMoveAttempts = 0;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	RootComponent = SceneRoot;
@@ -115,6 +126,11 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildBlockout();
 	}
 
+	if (bSpawnDestructibleCover)
+	{
+		BuildDestructibleCover();
+	}
+
 	if (bSpawnMissionActors)
 	{
 		BuildMissionActors();
@@ -135,12 +151,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildDirectorAtmosphereAndHazards();
 	}
 
-	if (BuilderText)
+	if (bMovePlayerToArenaStart)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> intel -> mission complete")));
+		TryMovePlayerToArenaStart();
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props, guide beacons, artillery, smoke screens and intel"));
+	if (BuilderText)
+	{
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nplayer start -> destructible cover -> objective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> intel -> mission complete")));
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with destructible cover, battlefield props, guide beacons, artillery, smoke screens and intel"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -214,6 +235,58 @@ void APGPrototypeArenaBuilder::BuildBlockout()
 		SpawnLabel(TEXT("HAZARDS"), FVector(0.0f, -1260.0f, 280.0f));
 	}
 }
+
+void APGPrototypeArenaBuilder::BuildDestructibleCover()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	const TArray<FVector> DestructibleCoverLocations =
+	{
+		FVector(-1010.0f, -860.0f, 35.0f),
+		FVector(-620.0f, 650.0f, 35.0f),
+		FVector(120.0f, -960.0f, 35.0f),
+		FVector(880.0f, 260.0f, 35.0f),
+		FVector(1430.0f, 690.0f, 35.0f),
+		FVector(1540.0f, -360.0f, 35.0f)
+	};
+
+	const TArray<float> DestructibleCoverYaw =
+	{
+		12.0f,
+		-28.0f,
+		24.0f,
+		92.0f,
+		-16.0f,
+		84.0f
+	};
+
+	for (int32 Index = 0; Index < DestructibleCoverLocations.Num(); Index++)
+	{
+		APGDestructibleCover* DestructibleCover = GetWorld()->SpawnActor<APGDestructibleCover>(
+			APGDestructibleCover::StaticClass(),
+			ToWorld(DestructibleCoverLocations[Index]),
+			GetYawRotation(DestructibleCoverYaw[Index]),
+			SpawnParams
+		);
+
+#if WITH_EDITOR
+		if (DestructibleCover)
+		{
+			DestructibleCover->SetActorLabel(FString::Printf(TEXT("Destructible_Cover_%d"), Index));
+		}
+#endif
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Destructible cover spawned by arena builder"));
+}
+
 
 void APGPrototypeArenaBuilder::BuildMissionActors()
 {
@@ -417,6 +490,71 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		);
 	}
 }
+
+void APGPrototypeArenaBuilder::TryMovePlayerToArenaStart()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	CurrentPlayerStartMoveAttempts++;
+
+	ACharacter* PlayerCharacter = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);
+
+	if (!PlayerCharacter)
+	{
+		if (CurrentPlayerStartMoveAttempts < MaxPlayerStartMoveAttempts)
+		{
+			GetWorldTimerManager().SetTimer(
+				PlayerStartMoveTimerHandle,
+				this,
+				&APGPrototypeArenaBuilder::TryMovePlayerToArenaStart,
+				PlayerStartMoveRetryDelay,
+				false
+			);
+
+			UE_LOG(LogTemp, Warning, TEXT("Player not ready for arena start move. Retrying... %d/%d"), CurrentPlayerStartMoveAttempts, MaxPlayerStartMoveAttempts);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Could not move player to arena start. Player was not found."));
+		}
+
+		return;
+	}
+
+	const FVector StartLocation = ToWorld(PlayerStartLocalLocation);
+	const FRotator StartRotation = GetYawRotation(PlayerStartYaw);
+
+	PlayerCharacter->SetActorLocationAndRotation(
+		StartLocation,
+		StartRotation,
+		false,
+		nullptr,
+		ETeleportType::TeleportPhysics
+	);
+
+	if (AController* Controller = PlayerCharacter->GetController())
+	{
+		Controller->SetControlRotation(StartRotation);
+	}
+
+	if (APGCharacter* PGCharacter = Cast<APGCharacter>(PlayerCharacter))
+	{
+		PGCharacter->SetRespawnPoint(StartLocation, StartRotation);
+	}
+
+	if (BuilderText)
+	{
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nPLAYER MOVED TO START")));
+	}
+
+	GetWorldTimerManager().ClearTimer(PlayerStartMoveTimerHandle);
+
+	UE_LOG(LogTemp, Warning, TEXT("Player moved to arena start and respawn point updated"));
+}
+
 
 AActor* APGPrototypeArenaBuilder::SpawnBlock(const FString& Name, const FVector& LocalLocation, const FVector& Scale)
 {

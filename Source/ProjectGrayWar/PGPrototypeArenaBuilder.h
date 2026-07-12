@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 
 #include "PGPrototypeArenaBuilder.generated.h"
 
@@ -49,6 +50,9 @@ protected:
 	bool bSpawnPickups;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnDestructibleCover;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bSpawnMissionDirector;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
@@ -72,6 +76,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bSpawnIntelObjectives;
 
+	UPROPERTY(EditAnywhere, Category = "Arena Builder|Player Start")
+	bool bMovePlayerToArenaStart;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder|Player Start")
+	FVector PlayerStartLocalLocation;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder|Player Start")
+	float PlayerStartYaw;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder|Player Start")
+	int32 MaxPlayerStartMoveAttempts;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder|Player Start")
+	float PlayerStartMoveRetryDelay;
+
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bShowDebugLabels;
 
@@ -83,14 +102,19 @@ protected:
 
 	bool bHasBuilt;
 
+	FTimerHandle PlayerStartMoveTimerHandle;
+	int32 CurrentPlayerStartMoveAttempts;
+
 	void BuildArena();
 	bool ShouldSkipBecauseAnotherBuilderExists() const;
 
 	void BuildBlockout();
+	void BuildDestructibleCover();
 	void BuildMissionActors();
 	void BuildEnemySystem();
 	void BuildExplosivesAndPickups();
 	void BuildDirectorAtmosphereAndHazards();
+	void TryMovePlayerToArenaStart();
 
 	AActor* SpawnBlock(const FString& Name, const FVector& LocalLocation, const FVector& Scale);
 	void SpawnLabel(const FString& Label, const FVector& LocalLocation, float WorldSize = 32.0f);
