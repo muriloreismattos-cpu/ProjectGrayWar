@@ -31,6 +31,9 @@ protected:
 	bool bBuildOnBeginPlay;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bPreventDuplicateArenaBuilders;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bSpawnBlockout;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
@@ -52,6 +55,9 @@ protected:
 	bool bSpawnAtmosphereDecorator;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnBattlefieldHazards;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bShowDebugLabels;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
@@ -63,11 +69,13 @@ protected:
 	bool bHasBuilt;
 
 	void BuildArena();
+	bool ShouldSkipBecauseAnotherBuilderExists() const;
+
 	void BuildBlockout();
 	void BuildMissionActors();
 	void BuildEnemySystem();
 	void BuildExplosivesAndPickups();
-	void BuildDirectorAndAtmosphere();
+	void BuildDirectorAtmosphereAndHazards();
 
 	AActor* SpawnBlock(const FString& Name, const FVector& LocalLocation, const FVector& Scale);
 	void SpawnLabel(const FString& Label, const FVector& LocalLocation, float WorldSize = 32.0f);

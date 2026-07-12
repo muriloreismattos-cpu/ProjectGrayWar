@@ -2,6 +2,7 @@
 
 #include "PGArenaAtmosphereDecorator.h"
 #include "PGAdvancedWaveSpawner.h"
+#include "PGBattlefieldHazardSpawner.h"
 #include "PGCheckpointZone.h"
 #include "PGCombatPickup.h"
 #include "PGEnemySpawnPoint.h"
@@ -16,6 +17,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 
 APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
@@ -23,6 +25,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	PrimaryActorTick.bCanEverTick = false;
 
 	bBuildOnBeginPlay = true;
+	bPreventDuplicateArenaBuilders = true;
 	bSpawnBlockout = true;
 	bSpawnMissionActors = true;
 	bSpawnEnemySystem = true;
@@ -30,6 +33,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnPickups = true;
 	bSpawnMissionDirector = true;
 	bSpawnAtmosphereDecorator = true;
+	bSpawnBattlefieldHazards = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
@@ -83,6 +87,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		return;
 	}
 
+	if (ShouldSkipBecauseAnotherBuilderExists())
+	{
+		if (BuilderText)
+		{
+			BuilderText->SetText(FText::FromString(TEXT("ARENA BUILDER SKIPPED\nanother builder already exists")));
+		}
+
+		UE_LOG(LogTemp, Warning, TEXT("Prototype arena builder skipped to avoid duplicate arena."));
+		return;
+	}
+
 	bHasBuilt = true;
 
 	if (bSpawnBlockout)
@@ -105,53 +120,80 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator)
+	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards)
 	{
-		BuildDirectorAndAtmosphere();
+		BuildDirectorAtmosphereAndHazards();
 	}
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("ARENA BUILT\nobjective -> extraction -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype arena built with full mission integration"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built"));
+}
+
+bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
+{
+	if (!bPreventDuplicateArenaBuilders || !GetWorld())
+	{
+		return false;
+	}
+
+	TArray<AActor*> FoundBuilders;
+	UGameplayStatics::GetAllActorsOfClass(
+		GetWorld(),
+		APGPrototypeArenaBuilder::StaticClass(),
+		FoundBuilders
+	);
+
+	for (AActor* Actor : FoundBuilders)
+	{
+		const APGPrototypeArenaBuilder* OtherBuilder = Cast<APGPrototypeArenaBuilder>(Actor);
+
+		if (OtherBuilder && OtherBuilder != this && OtherBuilder->GetUniqueID() < GetUniqueID())
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 void APGPrototypeArenaBuilder::BuildBlockout()
 {
-	// Chao principal
 	SpawnBlock(TEXT("Arena_Floor"), FVector(0.0f, 0.0f, -55.0f), FVector(42.0f, 28.0f, 0.45f));
 
-	// Paredes externas
 	SpawnBlock(TEXT("Wall_North"), FVector(0.0f, 1450.0f, 120.0f), FVector(42.0f, 0.65f, 3.0f));
 	SpawnBlock(TEXT("Wall_South"), FVector(0.0f, -1450.0f, 120.0f), FVector(42.0f, 0.65f, 3.0f));
 	SpawnBlock(TEXT("Wall_East"), FVector(2150.0f, 0.0f, 120.0f), FVector(0.65f, 28.0f, 3.0f));
 	SpawnBlock(TEXT("Wall_West"), FVector(-2150.0f, 0.0f, 120.0f), FVector(0.65f, 28.0f, 3.0f));
 
-	// Cobertura baixa / rotas
 	SpawnBlock(TEXT("Cover_Left_1"), FVector(-1150.0f, -520.0f, 35.0f), FVector(4.2f, 0.8f, 1.25f));
 	SpawnBlock(TEXT("Cover_Left_2"), FVector(-850.0f, 420.0f, 35.0f), FVector(3.3f, 0.8f, 1.25f));
 	SpawnBlock(TEXT("Cover_Right_1"), FVector(650.0f, -560.0f, 35.0f), FVector(3.6f, 0.8f, 1.25f));
 	SpawnBlock(TEXT("Cover_Right_2"), FVector(1120.0f, 440.0f, 35.0f), FVector(4.0f, 0.8f, 1.25f));
 
-	// Blocos verticais para quebrar linha de visão
 	SpawnBlock(TEXT("Pillar_A"), FVector(-250.0f, -820.0f, 80.0f), FVector(1.0f, 1.0f, 2.0f));
 	SpawnBlock(TEXT("Pillar_B"), FVector(180.0f, 770.0f, 80.0f), FVector(1.0f, 1.0f, 2.0f));
 	SpawnBlock(TEXT("Pillar_C"), FVector(1380.0f, -120.0f, 80.0f), FVector(1.1f, 1.1f, 2.0f));
 	SpawnBlock(TEXT("Pillar_D"), FVector(-1480.0f, 160.0f, 80.0f), FVector(1.1f, 1.1f, 2.0f));
 
-	// Plataformas
 	SpawnBlock(TEXT("Extraction_Platform"), FVector(1750.0f, 1050.0f, -30.0f), FVector(5.2f, 3.8f, 0.35f));
 	SpawnBlock(TEXT("Objective_Platform"), FVector(350.0f, 0.0f, -28.0f), FVector(5.0f, 5.0f, 0.35f));
 	SpawnBlock(TEXT("Resupply_Platform"), FVector(-1250.0f, 1050.0f, -28.0f), FVector(3.8f, 3.2f, 0.35f));
 	SpawnBlock(TEXT("Checkpoint_Platform"), FVector(-1750.0f, -1050.0f, -28.0f), FVector(3.8f, 3.2f, 0.35f));
 
-	// Algumas linhas de cover extras para ficar menos aberto
 	SpawnBlock(TEXT("Forward_Cover_A"), FVector(-250.0f, 1120.0f, 35.0f), FVector(3.2f, 0.7f, 1.15f));
 	SpawnBlock(TEXT("Forward_Cover_B"), FVector(550.0f, -1040.0f, 35.0f), FVector(3.2f, 0.7f, 1.15f));
 	SpawnBlock(TEXT("Mid_Cover_A"), FVector(-420.0f, 120.0f, 35.0f), FVector(0.75f, 3.4f, 1.15f));
 	SpawnBlock(TEXT("Mid_Cover_B"), FVector(780.0f, 120.0f, 35.0f), FVector(0.75f, 3.4f, 1.15f));
+
+	// Novos blocos para dividir as linhas das turrets/hazards.
+	SpawnBlock(TEXT("Hazard_Cover_A"), FVector(-1320.0f, 780.0f, 35.0f), FVector(2.2f, 0.7f, 1.35f));
+	SpawnBlock(TEXT("Hazard_Cover_B"), FVector(1460.0f, -760.0f, 35.0f), FVector(2.2f, 0.7f, 1.35f));
+	SpawnBlock(TEXT("Mine_Warning_Block_A"), FVector(-760.0f, -260.0f, 28.0f), FVector(0.45f, 2.2f, 0.75f));
+	SpawnBlock(TEXT("Mine_Warning_Block_B"), FVector(1100.0f, -360.0f, 28.0f), FVector(0.45f, 2.2f, 0.75f));
 
 	if (bShowDebugLabels)
 	{
@@ -159,6 +201,7 @@ void APGPrototypeArenaBuilder::BuildBlockout()
 		SpawnLabel(TEXT("RESUPPLY"), FVector(-1250.0f, 1050.0f, 260.0f));
 		SpawnLabel(TEXT("SECURE POINT"), FVector(350.0f, 0.0f, 280.0f));
 		SpawnLabel(TEXT("EXTRACTION"), FVector(1750.0f, 1050.0f, 300.0f));
+		SpawnLabel(TEXT("HAZARDS"), FVector(0.0f, -1260.0f, 280.0f));
 	}
 }
 
@@ -212,11 +255,11 @@ void APGPrototypeArenaBuilder::BuildEnemySystem()
 		FVector(-1580.0f, -140.0f, 35.0f)
 	};
 
-	for (int32 Index = 0; Index < SpawnPointLocations.Num(); Index++)
+	for (const FVector& SpawnPointLocation : SpawnPointLocations)
 	{
 		GetWorld()->SpawnActor<APGEnemySpawnPoint>(
 			APGEnemySpawnPoint::StaticClass(),
-			ToWorld(SpawnPointLocations[Index]),
+			ToWorld(SpawnPointLocation),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);
@@ -278,7 +321,7 @@ void APGPrototypeArenaBuilder::BuildExplosivesAndPickups()
 	}
 }
 
-void APGPrototypeArenaBuilder::BuildDirectorAndAtmosphere()
+void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 {
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
@@ -299,6 +342,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAndAtmosphere()
 		GetWorld()->SpawnActor<APGArenaAtmosphereDecorator>(
 			APGArenaAtmosphereDecorator::StaticClass(),
 			ToWorld(FVector(0.0f, 0.0f, 260.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnBattlefieldHazards)
+	{
+		GetWorld()->SpawnActor<APGBattlefieldHazardSpawner>(
+			APGBattlefieldHazardSpawner::StaticClass(),
+			ToWorld(FVector(0.0f, 0.0f, 80.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);
