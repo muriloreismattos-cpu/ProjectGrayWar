@@ -12,6 +12,7 @@
 #include "PGMissionDirector.h"
 #include "PGObjectiveZone.h"
 #include "PGResupplyStation.h"
+#include "PGWarzoneGuideSpawner.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -36,6 +37,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnAtmosphereDecorator = true;
 	bSpawnBattlefieldHazards = true;
 	bSpawnBattlefieldProps = true;
+	bSpawnGuideBeacons = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
@@ -122,17 +124,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps)
+	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons)
 	{
 		BuildDirectorAtmosphereAndHazards();
 	}
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props and guide beacons"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -364,6 +366,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		GetWorld()->SpawnActor<APGBattlefieldPropsSpawner>(
 			APGBattlefieldPropsSpawner::StaticClass(),
 			ToWorld(FVector(0.0f, 0.0f, 90.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnGuideBeacons)
+	{
+		GetWorld()->SpawnActor<APGWarzoneGuideSpawner>(
+			APGWarzoneGuideSpawner::StaticClass(),
+			ToWorld(FVector(0.0f, 0.0f, 105.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);
