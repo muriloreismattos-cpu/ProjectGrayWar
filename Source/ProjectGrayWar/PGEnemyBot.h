@@ -27,6 +27,8 @@ public:
 
 	float ApplyBulletDamage(float DamageAmount, bool bHeadshot, AController* EventInstigator, AActor* DamageCauser);
 	bool WasKilledByLastDamage() const;
+	bool IsAlive() const;
+	void SetRespawnAfterDeath(bool bShouldRespawn);
 
 protected:
 

@@ -138,6 +138,16 @@ bool APGEnemyBot::WasKilledByLastDamage() const
 	return bWasKilledByLastDamage;
 }
 
+bool APGEnemyBot::IsAlive() const
+{
+	return bIsAlive;
+}
+
+void APGEnemyBot::SetRespawnAfterDeath(bool bShouldRespawn)
+{
+	bRespawnAfterDeath = bShouldRespawn;
+}
+
 void APGEnemyBot::UpdateEnemy(float DeltaTime)
 {
 	if (!bIsAlive || !GetWorld())
