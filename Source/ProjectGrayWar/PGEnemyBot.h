@@ -10,6 +10,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 class APGCharacter;
+class APGEnemyLootPickup;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGEnemyBot : public AActor
@@ -92,6 +93,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Enemy|Respawn")
 	bool bRespawnAfterDeath;
 
+	UPROPERTY(EditAnywhere, Category = "Enemy|Drops")
+	bool bDropPickupOnDeath;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Drops")
+	float DeathPickupDropChance;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Drops")
+	FVector DeathPickupSpawnOffset;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Drops")
+	TSubclassOf<APGEnemyLootPickup> DeathPickupClass;
+
 	float CurrentHealth;
 	bool bIsAlive;
 	bool bWasKilledByLastDamage;
@@ -112,6 +125,7 @@ protected:
 	bool DoesShotHitPlayer(const FVector& FireStart, const FVector& FireEnd, const FHitResult& HitResult, bool bTraceHit, APGCharacter* PlayerCharacter) const;
 	FVector GetFireStartLocation() const;
 	void Die();
+	void TrySpawnDeathPickup();
 	void Respawn();
 	void UpdateHealthText();
 	void ConfigureHitbox(UStaticMeshComponent* Component);

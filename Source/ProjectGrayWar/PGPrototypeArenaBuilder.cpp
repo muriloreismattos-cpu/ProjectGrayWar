@@ -3,6 +3,7 @@
 #include "PGArenaAtmosphereDecorator.h"
 #include "PGAdvancedWaveSpawner.h"
 #include "PGBattlefieldHazardSpawner.h"
+#include "PGBattlefieldPropsSpawner.h"
 #include "PGCheckpointZone.h"
 #include "PGCombatPickup.h"
 #include "PGEnemySpawnPoint.h"
@@ -34,6 +35,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnMissionDirector = true;
 	bSpawnAtmosphereDecorator = true;
 	bSpawnBattlefieldHazards = true;
+	bSpawnBattlefieldProps = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
@@ -120,17 +122,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards)
+	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps)
 	{
 		BuildDirectorAtmosphereAndHazards();
 	}
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -352,6 +354,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		GetWorld()->SpawnActor<APGBattlefieldHazardSpawner>(
 			APGBattlefieldHazardSpawner::StaticClass(),
 			ToWorld(FVector(0.0f, 0.0f, 80.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnBattlefieldProps)
+	{
+		GetWorld()->SpawnActor<APGBattlefieldPropsSpawner>(
+			APGBattlefieldPropsSpawner::StaticClass(),
+			ToWorld(FVector(0.0f, 0.0f, 90.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);

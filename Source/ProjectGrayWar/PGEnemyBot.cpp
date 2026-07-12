@@ -1,6 +1,7 @@
 #include "PGEnemyBot.h"
 
 #include "PGCharacter.h"
+#include "PGEnemyLootPickup.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -34,6 +35,11 @@ APGEnemyBot::APGEnemyBot()
 
 	RespawnDelay = 3.0f;
 	bRespawnAfterDeath = true;
+
+	bDropPickupOnDeath = true;
+	DeathPickupDropChance = 0.55f;
+	DeathPickupSpawnOffset = FVector(0.0f, 0.0f, 45.0f);
+	DeathPickupClass = APGEnemyLootPickup::StaticClass();
 
 	bIsAlive = true;
 	bWasKilledByLastDamage = false;
@@ -373,6 +379,8 @@ void APGEnemyBot::Die()
 
 	bIsAlive = false;
 
+	TrySpawnDeathPickup();
+
 	SetEnemyAliveVisual(false);
 	UpdateHealthText();
 
@@ -389,6 +397,42 @@ void APGEnemyBot::Die()
 		);
 	}
 }
+
+void APGEnemyBot::TrySpawnDeathPickup()
+{
+	if (!bDropPickupOnDeath || !GetWorld() || !DeathPickupClass)
+	{
+		return;
+	}
+
+	const float Roll = FMath::FRand();
+
+	if (Roll > DeathPickupDropChance)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Enemy death pickup roll failed | Roll: %.2f | Chance: %.2f"), Roll, DeathPickupDropChance);
+		return;
+	}
+
+	const FVector PickupSpawnLocation = GetActorLocation() + DeathPickupSpawnOffset;
+	const FRotator PickupSpawnRotation = FRotator::ZeroRotator;
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	APGEnemyLootPickup* Pickup = GetWorld()->SpawnActor<APGEnemyLootPickup>(
+		DeathPickupClass,
+		PickupSpawnLocation,
+		PickupSpawnRotation,
+		SpawnParams
+	);
+
+	if (Pickup)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Enemy dropped loot pickup"));
+	}
+}
+
 
 void APGEnemyBot::Respawn()
 {
