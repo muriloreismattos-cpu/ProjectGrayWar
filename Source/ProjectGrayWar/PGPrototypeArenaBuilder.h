@@ -70,6 +70,9 @@ protected:
 	bool bSpawnSmokeScreens;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnIntelObjectives;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bShowDebugLabels;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")

@@ -10,6 +10,7 @@
 #include "PGEnemySpawnPoint.h"
 #include "PGExplosiveBarrel.h"
 #include "PGExtractionZone.h"
+#include "PGIntelObjectiveSpawner.h"
 #include "PGMissionDirector.h"
 #include "PGObjectiveZone.h"
 #include "PGResupplyStation.h"
@@ -42,6 +43,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnGuideBeacons = true;
 	bSpawnArtilleryStrikeZone = true;
 	bSpawnSmokeScreens = true;
+	bSpawnIntelObjectives = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
@@ -128,17 +130,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone || bSpawnSmokeScreens)
+	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone || bSpawnSmokeScreens || bSpawnIntelObjectives)
 	{
 		BuildDirectorAtmosphereAndHazards();
 	}
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> intel -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props, guide beacons, artillery and smoke screens"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props, guide beacons, artillery, smoke screens and intel"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -400,6 +402,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		GetWorld()->SpawnActor<APGSmokeScreenSpawner>(
 			APGSmokeScreenSpawner::StaticClass(),
 			ToWorld(FVector(0.0f, 0.0f, 120.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnIntelObjectives)
+	{
+		GetWorld()->SpawnActor<APGIntelObjectiveSpawner>(
+			APGIntelObjectiveSpawner::StaticClass(),
+			ToWorld(FVector(0.0f, 0.0f, 135.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);
