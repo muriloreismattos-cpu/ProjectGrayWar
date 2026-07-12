@@ -1,5 +1,9 @@
 #include "PGExplosiveBarrel.h"
 
+#include "PGCharacter.h"
+#include "PGEnemyBot.h"
+#include "PGTargetDummy.h"
+
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -127,6 +131,7 @@ void APGExplosiveBarrel::Explode(AController* EventInstigator, AActor* DamageCau
 		3.0f
 	);
 
+	// Mantemos o radial damage nativo para atores/Blueprints futuros.
 	TArray<AActor*> IgnoredActors;
 	IgnoredActors.Add(this);
 
@@ -144,6 +149,124 @@ void APGExplosiveBarrel::Explode(AController* EventInstigator, AActor* DamageCau
 		EventInstigator,
 		ECC_Visibility
 	);
+
+	// Garantia manual para nossos C++ actors atuais.
+	// Isso evita o problema de radial damage nativo ser bloqueado por collision/channel.
+	auto CalculateDamageByDistance = [this, ExplosionLocation](AActor* TargetActor) -> float
+	{
+		if (!TargetActor)
+		{
+			return 0.0f;
+		}
+
+		const float Distance = FVector::Dist(ExplosionLocation, TargetActor->GetActorLocation());
+
+		if (Distance > ExplosionRadius)
+		{
+			return 0.0f;
+		}
+
+		const float Alpha = FMath::Clamp(Distance / FMath::Max(1.0f, ExplosionRadius), 0.0f, 1.0f);
+		return FMath::Lerp(ExplosionDamage, MinimumExplosionDamage, Alpha);
+	};
+
+	TArray<AActor*> FoundEnemies;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), APGEnemyBot::StaticClass(), FoundEnemies);
+
+	for (AActor* Actor : FoundEnemies)
+	{
+		APGEnemyBot* EnemyBot = Cast<APGEnemyBot>(Actor);
+
+		if (!EnemyBot || EnemyBot == DamageCauser)
+		{
+			continue;
+		}
+
+		const float FinalDamage = CalculateDamageByDistance(EnemyBot);
+
+		if (FinalDamage <= 0.0f)
+		{
+			continue;
+		}
+
+		EnemyBot->ApplyBulletDamage(
+			FinalDamage,
+			false,
+			EventInstigator,
+			this
+		);
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Explosion damaged enemy bot | Damage: %.1f | Enemy: %s"),
+			FinalDamage,
+			*EnemyBot->GetName()
+		);
+	}
+
+	TArray<AActor*> FoundPlayers;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), APGCharacter::StaticClass(), FoundPlayers);
+
+	for (AActor* Actor : FoundPlayers)
+	{
+		APGCharacter* PlayerCharacter = Cast<APGCharacter>(Actor);
+
+		if (!PlayerCharacter)
+		{
+			continue;
+		}
+
+		const float FinalDamage = CalculateDamageByDistance(PlayerCharacter);
+
+		if (FinalDamage <= 0.0f)
+		{
+			continue;
+		}
+
+		PlayerCharacter->ApplyPlayerDamage(FinalDamage, this);
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Explosion damaged player | Damage: %.1f"),
+			FinalDamage
+		);
+	}
+
+	TArray<AActor*> FoundDummies;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), APGTargetDummy::StaticClass(), FoundDummies);
+
+	for (AActor* Actor : FoundDummies)
+	{
+		APGTargetDummy* TargetDummy = Cast<APGTargetDummy>(Actor);
+
+		if (!TargetDummy)
+		{
+			continue;
+		}
+
+		const float FinalDamage = CalculateDamageByDistance(TargetDummy);
+
+		if (FinalDamage <= 0.0f)
+		{
+			continue;
+		}
+
+		TargetDummy->ApplyBulletDamage(
+			FinalDamage,
+			false,
+			EventInstigator,
+			this
+		);
+
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Explosion damaged target dummy | Damage: %.1f"),
+			FinalDamage
+		);
+	}
 
 	if (ExplosionLight)
 	{
