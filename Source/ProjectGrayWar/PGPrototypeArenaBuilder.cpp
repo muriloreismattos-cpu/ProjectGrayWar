@@ -6,6 +6,7 @@
 #include "PGArtilleryStrikeZone.h"
 #include "PGAdvancedWaveSpawner.h"
 #include "PGBattlefieldHazardSpawner.h"
+#include "PGBattlefieldEventDirector.h"
 #include "PGBattlefieldPropsSpawner.h"
 #include "PGCheckpointZone.h"
 #include "PGDestructibleCover.h"
@@ -64,6 +65,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnCombatIntensityDirector = true;
 	bSpawnTacticalCompassController = true;
 	bSpawnDynamicCombatDirector = true;
+	bSpawnBattlefieldEventDirector = true;
 	bSpawnAtmosphereDecorator = true;
 	bSpawnBattlefieldHazards = true;
 	bSpawnBattlefieldProps = true;
@@ -168,7 +170,7 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnWarRadioController || bSpawnMissionTimerController || bSpawnAfterActionReportController || bSpawnExtractionDefenseDirector || bSpawnExtractionSignalController || bSpawnObjectiveSignalController || bSpawnSecondaryObjectiveSignalController || bSpawnEmergencySupplyDropController || bSpawnCombatIntensityDirector || bSpawnTacticalCompassController || bSpawnDynamicCombatDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone || bSpawnSmokeScreens || bSpawnIntelObjectives)
+	if (bSpawnMissionDirector || bSpawnWarRadioController || bSpawnMissionTimerController || bSpawnAfterActionReportController || bSpawnExtractionDefenseDirector || bSpawnExtractionSignalController || bSpawnObjectiveSignalController || bSpawnSecondaryObjectiveSignalController || bSpawnEmergencySupplyDropController || bSpawnCombatIntensityDirector || bSpawnTacticalCompassController || bSpawnDynamicCombatDirector || bSpawnBattlefieldEventDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone || bSpawnSmokeScreens || bSpawnIntelObjectives)
 	{
 		BuildDirectorAtmosphereAndHazards();
 	}
@@ -180,10 +182,10 @@ void APGPrototypeArenaBuilder::BuildArena()
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nplayer start -> radio -> mission timer -> after action report -> extraction defense -> extraction signal -> objective signal -> secondary signal -> emergency supply drop -> combat intensity -> tactical compass -> dynamic combat director -> destructible cover -> objective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> intel -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nplayer start -> radio -> mission timer -> after action report -> extraction defense -> extraction signal -> objective signal -> secondary signal -> emergency supply drop -> combat intensity -> tactical compass -> dynamic combat director -> battlefield event director -> destructible cover -> objective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> intel -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with radio, mission timer, after action report, extraction defense, extraction signal, objective signal, secondary signal, emergency supply drop, combat intensity, tactical compass, dynamic combat director, destructible cover, battlefield props, guide beacons, artillery, smoke screens and intel"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with radio, mission timer, after action report, extraction defense, extraction signal, objective signal, secondary signal, emergency supply drop, combat intensity, tactical compass, dynamic combat director, battlefield event director, destructible cover, battlefield props, guide beacons, artillery, smoke screens and intel"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -547,6 +549,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		GetWorld()->SpawnActor<APGDynamicCombatDirector>(
 			APGDynamicCombatDirector::StaticClass(),
 			ToWorld(FVector(-1150.0f, -1850.0f, 235.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnBattlefieldEventDirector)
+	{
+		GetWorld()->SpawnActor<APGBattlefieldEventDirector>(
+			APGBattlefieldEventDirector::StaticClass(),
+			ToWorld(FVector(-1500.0f, -1850.0f, 235.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);

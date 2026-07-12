@@ -89,6 +89,9 @@ protected:
 	bool bSpawnDynamicCombatDirector;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnBattlefieldEventDirector;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bSpawnAtmosphereDecorator;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
