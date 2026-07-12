@@ -1,7 +1,8 @@
 #include "PGEnemyWaveSpawner.h"
 
-#include "PGEnemyBot.h"
 #include "PGCharacter.h"
+#include "PGEnemyBot.h"
+#include "PGEnemySpawnPoint.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -23,6 +24,7 @@ APGEnemyWaveSpawner::APGEnemyWaveSpawner()
 	SpawnRadius = 520.0f;
 	TimeBetweenWaves = 4.0f;
 	FirstWaveDelay = 1.0f;
+	bUseSpawnPointsInLevel = true;
 	bShowDebugSpawn = true;
 
 	WaveClearScoreReward = 350;
@@ -53,13 +55,12 @@ void APGEnemyWaveSpawner::BeginPlay()
 
 	CurrentWave = FMath::Max(0, StartingWave - 1);
 
+	CacheSpawnPoints();
 	UpdateStatusText();
 
 	if (bAutoStart && GetWorld())
 	{
 		bWaitingForNextWave = true;
-
-		GiveWaveClearReward();
 
 		GetWorldTimerManager().SetTimer(
 			NextWaveTimerHandle,
@@ -79,12 +80,48 @@ void APGEnemyWaveSpawner::Tick(float DeltaTime)
 	UpdateStatusText();
 }
 
+void APGEnemyWaveSpawner::CacheSpawnPoints()
+{
+	CachedSpawnPoints.Empty();
+
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	TArray<AActor*> FoundSpawnPointActors;
+	UGameplayStatics::GetAllActorsOfClass(
+		GetWorld(),
+		APGEnemySpawnPoint::StaticClass(),
+		FoundSpawnPointActors
+	);
+
+	for (AActor* Actor : FoundSpawnPointActors)
+	{
+		APGEnemySpawnPoint* SpawnPoint = Cast<APGEnemySpawnPoint>(Actor);
+
+		if (SpawnPoint && SpawnPoint->IsSpawnPointEnabled())
+		{
+			CachedSpawnPoints.Add(SpawnPoint);
+		}
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Wave spawner cached %d enemy spawn points"),
+		CachedSpawnPoints.Num()
+	);
+}
+
 void APGEnemyWaveSpawner::StartNextWave()
 {
 	if (!GetWorld() || !EnemyBotClass)
 	{
 		return;
 	}
+
+	CacheSpawnPoints();
 
 	bWaitingForNextWave = false;
 	bWaveActive = true;
@@ -255,6 +292,17 @@ void APGEnemyWaveSpawner::DestroyOldWaveEnemies()
 
 FVector APGEnemyWaveSpawner::GetSpawnLocationForIndex(int32 Index, int32 TotalCount) const
 {
+	if (bUseSpawnPointsInLevel && CachedSpawnPoints.Num() > 0)
+	{
+		const int32 SpawnPointIndex = Index % CachedSpawnPoints.Num();
+		APGEnemySpawnPoint* SpawnPoint = CachedSpawnPoints[SpawnPointIndex];
+
+		if (SpawnPoint && SpawnPoint->IsSpawnPointEnabled())
+		{
+			return SpawnPoint->GetSpawnLocation();
+		}
+	}
+
 	const float SafeTotal = FMath::Max(1, TotalCount);
 	const float AngleRadians = (static_cast<float>(Index) / SafeTotal) * PI * 2.0f;
 
@@ -279,21 +327,26 @@ void APGEnemyWaveSpawner::UpdateStatusText()
 	if (bWaitingForNextWave)
 	{
 		Status = FString::Printf(
-			TEXT("WAVE SPAWNER\nWave %d cleared\nNext wave soon..."),
-			CurrentWave
+			TEXT("WAVE SPAWNER\nWave %d cleared\nNext wave soon...\nSpawn points: %d"),
+			CurrentWave,
+			CachedSpawnPoints.Num()
 		);
 	}
 	else if (bWaveActive)
 	{
 		Status = FString::Printf(
-			TEXT("WAVE %d\nEnemies alive: %d"),
+			TEXT("WAVE %d\nEnemies alive: %d\nSpawn points: %d\nReward: score + supplies"),
 			CurrentWave,
-			SpawnedEnemies.Num()
+			SpawnedEnemies.Num(),
+			CachedSpawnPoints.Num()
 		);
 	}
 	else
 	{
-		Status = TEXT("WAVE SPAWNER\nWaiting...");
+		Status = FString::Printf(
+			TEXT("WAVE SPAWNER\nWaiting...\nSpawn points: %d"),
+			CachedSpawnPoints.Num()
+		);
 	}
 
 	StatusText->SetText(FText::FromString(Status));

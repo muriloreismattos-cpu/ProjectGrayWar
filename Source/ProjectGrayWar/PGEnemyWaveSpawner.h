@@ -7,8 +7,8 @@
 #include "PGEnemyWaveSpawner.generated.h"
 
 class UTextRenderComponent;
-class UBillboardComponent;
 class APGEnemyBot;
+class APGEnemySpawnPoint;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGEnemyWaveSpawner : public AActor
@@ -58,6 +58,9 @@ protected:
 	float FirstWaveDelay;
 
 	UPROPERTY(EditAnywhere, Category = "Wave Spawner")
+	bool bUseSpawnPointsInLevel;
+
+	UPROPERTY(EditAnywhere, Category = "Wave Spawner")
 	bool bShowDebugSpawn;
 
 	UPROPERTY(EditAnywhere, Category = "Wave Rewards")
@@ -80,9 +83,11 @@ protected:
 	bool bWaitingForNextWave;
 
 	TArray<APGEnemyBot*> SpawnedEnemies;
+	TArray<APGEnemySpawnPoint*> CachedSpawnPoints;
 
 	FTimerHandle NextWaveTimerHandle;
 
+	void CacheSpawnPoints();
 	void StartNextWave();
 	void SpawnWave(int32 EnemyCount);
 	void CheckWaveState();
