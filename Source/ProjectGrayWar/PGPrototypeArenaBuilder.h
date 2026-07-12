@@ -1,0 +1,67 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+
+#include "PGPrototypeArenaBuilder.generated.h"
+
+class UStaticMesh;
+class UTextRenderComponent;
+
+UCLASS()
+class PROJECTGRAYWAR_API APGPrototypeArenaBuilder : public AActor
+{
+	GENERATED_BODY()
+
+public:
+
+	APGPrototypeArenaBuilder();
+
+	virtual void BeginPlay() override;
+
+protected:
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	USceneComponent* SceneRoot;
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	UTextRenderComponent* BuilderText;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bBuildOnBeginPlay;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnBlockout;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnMissionActors;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnEnemySystem;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnExplosiveBarrels;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnPickups;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bShowDebugLabels;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	float ArenaScale;
+
+	UPROPERTY()
+	UStaticMesh* CubeMesh;
+
+	void BuildArena();
+	void BuildBlockout();
+	void BuildMissionActors();
+	void BuildEnemySystem();
+	void BuildExplosivesAndPickups();
+
+	AActor* SpawnBlock(const FString& Name, const FVector& LocalLocation, const FVector& Scale);
+	void SpawnLabel(const FString& Label, const FVector& LocalLocation, float WorldSize = 32.0f);
+	FVector ToWorld(const FVector& LocalLocation) const;
+	FRotator GetYawRotation(float YawDegrees) const;
+};
