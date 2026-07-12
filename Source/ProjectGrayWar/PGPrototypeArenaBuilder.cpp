@@ -1,6 +1,7 @@
 #include "PGPrototypeArenaBuilder.h"
 
 #include "PGArenaAtmosphereDecorator.h"
+#include "PGArtilleryStrikeZone.h"
 #include "PGAdvancedWaveSpawner.h"
 #include "PGBattlefieldHazardSpawner.h"
 #include "PGBattlefieldPropsSpawner.h"
@@ -38,6 +39,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnBattlefieldHazards = true;
 	bSpawnBattlefieldProps = true;
 	bSpawnGuideBeacons = true;
+	bSpawnArtilleryStrikeZone = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
@@ -124,17 +126,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons)
+	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone)
 	{
 		BuildDirectorAtmosphereAndHazards();
 	}
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> artillery -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props and guide beacons"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props, guide beacons and artillery"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -376,6 +378,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		GetWorld()->SpawnActor<APGWarzoneGuideSpawner>(
 			APGWarzoneGuideSpawner::StaticClass(),
 			ToWorld(FVector(0.0f, 0.0f, 105.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnArtilleryStrikeZone)
+	{
+		GetWorld()->SpawnActor<APGArtilleryStrikeZone>(
+			APGArtilleryStrikeZone::StaticClass(),
+			ToWorld(FVector(0.0f, -120.0f, 85.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);

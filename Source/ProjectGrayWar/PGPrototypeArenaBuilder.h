@@ -64,6 +64,9 @@ protected:
 	bool bSpawnGuideBeacons;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnArtilleryStrikeZone;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bShowDebugLabels;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
