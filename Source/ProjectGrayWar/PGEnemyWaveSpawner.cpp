@@ -1,11 +1,13 @@
 #include "PGEnemyWaveSpawner.h"
 
 #include "PGEnemyBot.h"
+#include "PGCharacter.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 
 APGEnemyWaveSpawner::APGEnemyWaveSpawner()
 {
@@ -22,6 +24,12 @@ APGEnemyWaveSpawner::APGEnemyWaveSpawner()
 	TimeBetweenWaves = 4.0f;
 	FirstWaveDelay = 1.0f;
 	bShowDebugSpawn = true;
+
+	WaveClearScoreReward = 350;
+	WaveClearAmmoReward = 45;
+	WaveClearFragReward = 1;
+	WaveClearHealthReward = 25.0f;
+	WaveClearArmorReward = 15.0f;
 
 	CurrentWave = 0;
 	bWaveActive = false;
@@ -50,6 +58,8 @@ void APGEnemyWaveSpawner::BeginPlay()
 	if (bAutoStart && GetWorld())
 	{
 		bWaitingForNextWave = true;
+
+		GiveWaveClearReward();
 
 		GetWorldTimerManager().SetTimer(
 			NextWaveTimerHandle,
@@ -163,6 +173,8 @@ void APGEnemyWaveSpawner::CheckWaveState()
 		bWaveActive = false;
 		bWaitingForNextWave = true;
 
+		GiveWaveClearReward();
+
 		GetWorldTimerManager().SetTimer(
 			NextWaveTimerHandle,
 			this,
@@ -173,6 +185,46 @@ void APGEnemyWaveSpawner::CheckWaveState()
 
 		UE_LOG(LogTemp, Warning, TEXT("Wave %d cleared"), CurrentWave);
 	}
+}
+
+void APGEnemyWaveSpawner::GiveWaveClearReward()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	ACharacter* PlayerCharacterBase = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);
+	APGCharacter* PlayerCharacter = Cast<APGCharacter>(PlayerCharacterBase);
+
+	if (!PlayerCharacter)
+	{
+		return;
+	}
+
+	const int32 ScoreReward = WaveClearScoreReward + (CurrentWave * 50);
+
+	PlayerCharacter->AddScore(
+		ScoreReward,
+		FString::Printf(TEXT("Wave %d cleared"), CurrentWave)
+	);
+
+	PlayerCharacter->AddReserveAmmoToCurrentWeapon(WaveClearAmmoReward);
+	PlayerCharacter->AddFragGrenades(WaveClearFragReward);
+	PlayerCharacter->AddHealth(WaveClearHealthReward);
+	PlayerCharacter->AddArmor(WaveClearArmorReward);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Wave %d reward given | Score: %d | Ammo: %d | Frag: %d | HP: %.0f | ARM: %.0f"),
+		CurrentWave,
+		ScoreReward,
+		WaveClearAmmoReward,
+		WaveClearFragReward,
+		WaveClearHealthReward,
+		WaveClearArmorReward
+	);
 }
 
 void APGEnemyWaveSpawner::ClearInvalidEnemies()

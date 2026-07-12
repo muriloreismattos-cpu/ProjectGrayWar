@@ -60,6 +60,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Wave Spawner")
 	bool bShowDebugSpawn;
 
+	UPROPERTY(EditAnywhere, Category = "Wave Rewards")
+	int32 WaveClearScoreReward;
+
+	UPROPERTY(EditAnywhere, Category = "Wave Rewards")
+	int32 WaveClearAmmoReward;
+
+	UPROPERTY(EditAnywhere, Category = "Wave Rewards")
+	int32 WaveClearFragReward;
+
+	UPROPERTY(EditAnywhere, Category = "Wave Rewards")
+	float WaveClearHealthReward;
+
+	UPROPERTY(EditAnywhere, Category = "Wave Rewards")
+	float WaveClearArmorReward;
+
 	int32 CurrentWave;
 	bool bWaveActive;
 	bool bWaitingForNextWave;
@@ -71,6 +86,7 @@ protected:
 	void StartNextWave();
 	void SpawnWave(int32 EnemyCount);
 	void CheckWaveState();
+	void GiveWaveClearReward();
 	void ClearInvalidEnemies();
 	void DestroyOldWaveEnemies();
 	FVector GetSpawnLocationForIndex(int32 Index, int32 TotalCount) const;

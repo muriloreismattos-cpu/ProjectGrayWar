@@ -238,6 +238,7 @@ public:
 	bool AddHealth(float Amount);
 	bool AddArmor(float Amount);
 	bool ApplyPlayerDamage(float DamageAmount, AActor* DamageCauser);
+	void AddScore(int32 Amount, const FString& Reason);
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -498,7 +499,7 @@ private:
 	FVector BulletHoleSize;
 	float BulletHoleLifeSpan;
 
-	// Camera recoil tuning - temporário universal, depois vai para cada arma
+	// Camera recoil tuning - temporÃ¡rio universal, depois vai para cada arma
 	float RecoilPitch;
 	float RecoilYawMin;
 	float RecoilYawMax;
@@ -598,6 +599,11 @@ private:
 	int32 HeadshotHits;
 	int32 Kills;
 	float TotalDamageDealt;
+
+	// Score system
+	int32 TotalScore;
+	int32 CurrentKillStreak;
+	int32 BestKillStreak;
 
 	// Player health system
 	float MaxHealth;
