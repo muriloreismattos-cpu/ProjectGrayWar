@@ -1,10 +1,12 @@
 #include "PGExtractionZone.h"
 
 #include "PGCharacter.h"
+#include "PGObjectiveZone.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 
 APGExtractionZone::APGExtractionZone()
@@ -17,6 +19,9 @@ APGExtractionZone::APGExtractionZone()
 	HealthReward = 100.0f;
 	ArmorReward = 100.0f;
 	bCanExtractOnlyOnce = true;
+	bRequireObjectiveBeforeExtraction = true;
+	bRequireAllObjectives = false;
+	bDecayProgressWhenLockedOrEmpty = true;
 
 	ExtractionProgress = 0.0f;
 	bPlayerInside = false;
@@ -107,10 +112,29 @@ void APGExtractionZone::NotifyActorEndOverlap(AActor* OtherActor)
 	{
 		bPlayerInside = false;
 		ExtractingPlayer = nullptr;
-		ExtractionProgress = FMath::Clamp(ExtractionProgress - 0.15f, 0.0f, 1.0f);
+
+		if (bDecayProgressWhenLockedOrEmpty)
+		{
+			ExtractionProgress = FMath::Clamp(ExtractionProgress - 0.15f, 0.0f, 1.0f);
+		}
 
 		UE_LOG(LogTemp, Warning, TEXT("Player left extraction zone"));
 	}
+}
+
+bool APGExtractionZone::IsExtracted() const
+{
+	return bExtracted;
+}
+
+bool APGExtractionZone::IsExtractionUnlocked() const
+{
+	return AreRequiredObjectivesComplete();
+}
+
+float APGExtractionZone::GetExtractionProgress01() const
+{
+	return ExtractionProgress;
 }
 
 void APGExtractionZone::UpdateExtraction(float DeltaTime)
@@ -120,8 +144,25 @@ void APGExtractionZone::UpdateExtraction(float DeltaTime)
 		return;
 	}
 
+	const bool bUnlocked = AreRequiredObjectivesComplete();
+
+	if (!bUnlocked)
+	{
+		if (bDecayProgressWhenLockedOrEmpty)
+		{
+			ExtractionProgress = FMath::Clamp(ExtractionProgress - DeltaTime * 0.45f, 0.0f, 1.0f);
+		}
+
+		return;
+	}
+
 	if (!bPlayerInside || !ExtractingPlayer.IsValid())
 	{
+		if (bDecayProgressWhenLockedOrEmpty)
+		{
+			ExtractionProgress = FMath::Clamp(ExtractionProgress - DeltaTime * 0.15f, 0.0f, 1.0f);
+		}
+
 		return;
 	}
 
@@ -169,6 +210,64 @@ void APGExtractionZone::CompleteExtraction()
 	);
 }
 
+bool APGExtractionZone::AreRequiredObjectivesComplete() const
+{
+	if (!bRequireObjectiveBeforeExtraction)
+	{
+		return true;
+	}
+
+	if (!GetWorld())
+	{
+		return true;
+	}
+
+	TArray<AActor*> ObjectiveActors;
+	UGameplayStatics::GetAllActorsOfClass(
+		GetWorld(),
+		APGObjectiveZone::StaticClass(),
+		ObjectiveActors
+	);
+
+	if (ObjectiveActors.Num() <= 0)
+	{
+		// Se o mapa nao tem objetivo, nao trava a extraction.
+		return true;
+	}
+
+	int32 ObjectiveCount = 0;
+	int32 CapturedCount = 0;
+
+	for (AActor* Actor : ObjectiveActors)
+	{
+		APGObjectiveZone* ObjectiveZone = Cast<APGObjectiveZone>(Actor);
+
+		if (!ObjectiveZone)
+		{
+			continue;
+		}
+
+		ObjectiveCount++;
+
+		if (ObjectiveZone->IsCaptured())
+		{
+			CapturedCount++;
+		}
+	}
+
+	if (ObjectiveCount <= 0)
+	{
+		return true;
+	}
+
+	if (bRequireAllObjectives)
+	{
+		return CapturedCount >= ObjectiveCount;
+	}
+
+	return CapturedCount > 0;
+}
+
 void APGExtractionZone::UpdateExtractionText()
 {
 	if (!ExtractionText)
@@ -176,6 +275,7 @@ void APGExtractionZone::UpdateExtractionText()
 		return;
 	}
 
+	const bool bUnlocked = AreRequiredObjectivesComplete();
 	FString Label;
 
 	if (bExtracted)
@@ -184,6 +284,13 @@ void APGExtractionZone::UpdateExtractionText()
 			TEXT("%s\nMISSION COMPLETE\nSCORE +%d"),
 			*ExtractionName,
 			ScoreReward
+		);
+	}
+	else if (!bUnlocked)
+	{
+		Label = FString::Printf(
+			TEXT("%s\nLOCKED\nSECURE OBJECTIVE FIRST"),
+			*ExtractionName
 		);
 	}
 	else if (bPlayerInside)
@@ -197,7 +304,7 @@ void APGExtractionZone::UpdateExtractionText()
 	else
 	{
 		Label = FString::Printf(
-			TEXT("%s\nSTAND BY TO EXTRACT\n%.0f%%"),
+			TEXT("%s\nREADY FOR EXTRACTION\n%.0f%%"),
 			*ExtractionName,
 			ExtractionProgress * 100.0f
 		);

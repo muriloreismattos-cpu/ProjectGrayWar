@@ -24,6 +24,10 @@ public:
 	virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
 	virtual void NotifyActorEndOverlap(AActor* OtherActor) override;
 
+	bool IsExtracted() const;
+	bool IsExtractionUnlocked() const;
+	float GetExtractionProgress01() const;
+
 protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
@@ -53,6 +57,15 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Extraction")
 	bool bCanExtractOnlyOnce;
 
+	UPROPERTY(EditAnywhere, Category = "Extraction")
+	bool bRequireObjectiveBeforeExtraction;
+
+	UPROPERTY(EditAnywhere, Category = "Extraction")
+	bool bRequireAllObjectives;
+
+	UPROPERTY(EditAnywhere, Category = "Extraction")
+	bool bDecayProgressWhenLockedOrEmpty;
+
 	float ExtractionProgress;
 	bool bPlayerInside;
 	bool bExtracted;
@@ -61,5 +74,6 @@ protected:
 
 	void UpdateExtraction(float DeltaTime);
 	void CompleteExtraction();
+	bool AreRequiredObjectivesComplete() const;
 	void UpdateExtractionText();
 };

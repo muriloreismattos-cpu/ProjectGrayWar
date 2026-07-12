@@ -13,31 +13,32 @@ APGObjectiveZone::APGObjectiveZone()
 
 	ObjectiveName = TEXT("SECURE POINT");
 	CaptureTime = 5.0f;
-	DecaySpeedMultiplier = 0.65f;
+	ProgressDecayMultiplier = 0.65f;
 	CaptureScoreReward = 500;
 	CaptureHealthReward = 35.0f;
 	CaptureArmorReward = 25.0f;
 	bCanCaptureOnlyOnce = true;
 	bResetWhenPlayerLeaves = false;
+	bCountsForMissionFlow = true;
 
 	CaptureProgress = 0.0f;
 	bPlayerInside = false;
 	bCaptured = false;
 
-	CaptureBox = CreateDefaultSubobject<UBoxComponent>(TEXT("CaptureBox"));
-	RootComponent = CaptureBox;
+	ObjectiveBox = CreateDefaultSubobject<UBoxComponent>(TEXT("ObjectiveBox"));
+	RootComponent = ObjectiveBox;
 
-	CaptureBox->SetBoxExtent(FVector(220.0f, 220.0f, 80.0f));
-	CaptureBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	CaptureBox->SetCollisionObjectType(ECC_WorldDynamic);
-	CaptureBox->SetCollisionResponseToAllChannels(ECR_Ignore);
-	CaptureBox->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-	CaptureBox->SetGenerateOverlapEvents(true);
+	ObjectiveBox->SetBoxExtent(FVector(220.0f, 220.0f, 100.0f));
+	ObjectiveBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	ObjectiveBox->SetCollisionObjectType(ECC_WorldDynamic);
+	ObjectiveBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	ObjectiveBox->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	ObjectiveBox->SetGenerateOverlapEvents(true);
 
-	ZoneMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ZoneMesh"));
-	ZoneMesh->SetupAttachment(CaptureBox);
-	ZoneMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	ZoneMesh->SetRelativeScale3D(FVector(4.4f, 4.4f, 0.05f));
+	ObjectiveMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ObjectiveMesh"));
+	ObjectiveMesh->SetupAttachment(ObjectiveBox);
+	ObjectiveMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ObjectiveMesh->SetRelativeScale3D(FVector(4.4f, 4.4f, 0.06f));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshObj(
 		TEXT("/Engine/BasicShapes/Cube.Cube")
@@ -45,16 +46,16 @@ APGObjectiveZone::APGObjectiveZone()
 
 	if (CubeMeshObj.Succeeded())
 	{
-		ZoneMesh->SetStaticMesh(CubeMeshObj.Object);
+		ObjectiveMesh->SetStaticMesh(CubeMeshObj.Object);
 	}
 
-	ZoneText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("ZoneText"));
-	ZoneText->SetupAttachment(CaptureBox);
-	ZoneText->SetRelativeLocation(FVector(0.0f, 0.0f, 130.0f));
-	ZoneText->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
-	ZoneText->SetHorizontalAlignment(EHTA_Center);
-	ZoneText->SetVerticalAlignment(EVRTA_TextCenter);
-	ZoneText->SetWorldSize(28.0f);
+	ObjectiveText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("ObjectiveText"));
+	ObjectiveText->SetupAttachment(ObjectiveBox);
+	ObjectiveText->SetRelativeLocation(FVector(0.0f, 0.0f, 145.0f));
+	ObjectiveText->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
+	ObjectiveText->SetHorizontalAlignment(EHTA_Center);
+	ObjectiveText->SetVerticalAlignment(EVRTA_TextCenter);
+	ObjectiveText->SetWorldSize(30.0f);
 }
 
 void APGObjectiveZone::BeginPlay()
@@ -91,7 +92,7 @@ void APGObjectiveZone::NotifyActorBeginOverlap(AActor* OtherActor)
 	bPlayerInside = true;
 	CapturingPlayer = PlayerCharacter;
 
-	UE_LOG(LogTemp, Warning, TEXT("Player entered objective zone: %s"), *ObjectiveName);
+	UE_LOG(LogTemp, Warning, TEXT("Player entered objective: %s"), *ObjectiveName);
 }
 
 void APGObjectiveZone::NotifyActorEndOverlap(AActor* OtherActor)
@@ -115,8 +116,23 @@ void APGObjectiveZone::NotifyActorEndOverlap(AActor* OtherActor)
 			CaptureProgress = 0.0f;
 		}
 
-		UE_LOG(LogTemp, Warning, TEXT("Player left objective zone: %s"), *ObjectiveName);
+		UE_LOG(LogTemp, Warning, TEXT("Player left objective: %s"), *ObjectiveName);
 	}
+}
+
+bool APGObjectiveZone::IsCaptured() const
+{
+	return bCaptured;
+}
+
+float APGObjectiveZone::GetCaptureProgress01() const
+{
+	return CaptureProgress;
+}
+
+FString APGObjectiveZone::GetObjectiveName() const
+{
+	return ObjectiveName;
 }
 
 void APGObjectiveZone::UpdateCapture(float DeltaTime)
@@ -126,14 +142,10 @@ void APGObjectiveZone::UpdateCapture(float DeltaTime)
 		return;
 	}
 
-	if (CaptureTime <= 0.0f)
-	{
-		CaptureTime = 1.0f;
-	}
-
 	if (bPlayerInside && CapturingPlayer.IsValid())
 	{
-		CaptureProgress = FMath::Clamp(CaptureProgress + DeltaTime / CaptureTime, 0.0f, 1.0f);
+		const float SafeCaptureTime = FMath::Max(0.1f, CaptureTime);
+		CaptureProgress = FMath::Clamp(CaptureProgress + DeltaTime / SafeCaptureTime, 0.0f, 1.0f);
 
 		if (CaptureProgress >= 1.0f)
 		{
@@ -143,13 +155,9 @@ void APGObjectiveZone::UpdateCapture(float DeltaTime)
 		return;
 	}
 
-	if (!bResetWhenPlayerLeaves && CaptureProgress > 0.0f && !bCaptured)
+	if (!bResetWhenPlayerLeaves && !bCaptured)
 	{
-		CaptureProgress = FMath::Clamp(
-			CaptureProgress - (DeltaTime / CaptureTime) * DecaySpeedMultiplier,
-			0.0f,
-			1.0f
-		);
+		CaptureProgress = FMath::Clamp(CaptureProgress - DeltaTime * ProgressDecayMultiplier / FMath::Max(0.1f, CaptureTime), 0.0f, 1.0f);
 	}
 }
 
@@ -167,21 +175,21 @@ void APGObjectiveZone::CompleteCapture()
 
 	if (PlayerCharacter)
 	{
-		PlayerCharacter->AddScore(
-			CaptureScoreReward,
-			FString::Printf(TEXT("Objective captured: %s"), *ObjectiveName)
-		);
-
+		PlayerCharacter->AddScore(CaptureScoreReward, FString::Printf(TEXT("%s captured"), *ObjectiveName));
 		PlayerCharacter->AddHealth(CaptureHealthReward);
 		PlayerCharacter->AddArmor(CaptureArmorReward);
 	}
 
-	SetCapturedVisual();
+	if (bCanCaptureOnlyOnce && ObjectiveBox)
+	{
+		ObjectiveBox->SetGenerateOverlapEvents(false);
+	}
+
 	UpdateObjectiveText();
 
 	UE_LOG(
 		LogTemp,
-		Error,
+		Warning,
 		TEXT("Objective captured: %s | Score: %d"),
 		*ObjectiveName,
 		CaptureScoreReward
@@ -190,50 +198,36 @@ void APGObjectiveZone::CompleteCapture()
 
 void APGObjectiveZone::UpdateObjectiveText()
 {
-	if (!ZoneText)
+	if (!ObjectiveText)
 	{
 		return;
 	}
 
-	FString StateText;
+	FString Label;
 
 	if (bCaptured)
 	{
-		StateText = FString::Printf(
-			TEXT("%s\nCAPTURED\nReward: +%d score"),
-			*ObjectiveName,
-			CaptureScoreReward
+		Label = FString::Printf(
+			TEXT("%s\nCAPTURED\nEXTRACTION UNLOCKED"),
+			*ObjectiveName
 		);
 	}
 	else if (bPlayerInside)
 	{
-		StateText = FString::Printf(
-			TEXT("%s\nCAPTURING %.0f%%"),
+		Label = FString::Printf(
+			TEXT("%s\nSECURING %.0f%%"),
 			*ObjectiveName,
 			CaptureProgress * 100.0f
 		);
 	}
 	else
 	{
-		StateText = FString::Printf(
-			TEXT("%s\n%.0f%%"),
+		Label = FString::Printf(
+			TEXT("%s\nSECURE OBJECTIVE\n%.0f%%"),
 			*ObjectiveName,
 			CaptureProgress * 100.0f
 		);
 	}
 
-	ZoneText->SetText(FText::FromString(StateText));
-}
-
-void APGObjectiveZone::SetCapturedVisual()
-{
-	if (ZoneMesh)
-	{
-		ZoneMesh->SetRelativeScale3D(FVector(4.8f, 4.8f, 0.07f));
-	}
-
-	if (bCanCaptureOnlyOnce && CaptureBox)
-	{
-		CaptureBox->SetGenerateOverlapEvents(false);
-	}
+	ObjectiveText->SetText(FText::FromString(Label));
 }

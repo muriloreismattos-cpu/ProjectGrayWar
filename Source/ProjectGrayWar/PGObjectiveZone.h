@@ -24,16 +24,20 @@ public:
 	virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
 	virtual void NotifyActorEndOverlap(AActor* OtherActor) override;
 
+	bool IsCaptured() const;
+	float GetCaptureProgress01() const;
+	FString GetObjectiveName() const;
+
 protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
-	UBoxComponent* CaptureBox;
+	UBoxComponent* ObjectiveBox;
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
-	UStaticMeshComponent* ZoneMesh;
+	UStaticMeshComponent* ObjectiveMesh;
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
-	UTextRenderComponent* ZoneText;
+	UTextRenderComponent* ObjectiveText;
 
 	UPROPERTY(EditAnywhere, Category = "Objective")
 	FString ObjectiveName;
@@ -42,7 +46,7 @@ protected:
 	float CaptureTime;
 
 	UPROPERTY(EditAnywhere, Category = "Objective")
-	float DecaySpeedMultiplier;
+	float ProgressDecayMultiplier;
 
 	UPROPERTY(EditAnywhere, Category = "Objective")
 	int32 CaptureScoreReward;
@@ -59,6 +63,9 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Objective")
 	bool bResetWhenPlayerLeaves;
 
+	UPROPERTY(EditAnywhere, Category = "Objective")
+	bool bCountsForMissionFlow;
+
 	float CaptureProgress;
 	bool bPlayerInside;
 	bool bCaptured;
@@ -68,5 +75,4 @@ protected:
 	void UpdateCapture(float DeltaTime);
 	void CompleteCapture();
 	void UpdateObjectiveText();
-	void SetCapturedVisual();
 };
