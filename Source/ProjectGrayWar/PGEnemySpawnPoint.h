@@ -5,7 +5,6 @@
 
 #include "PGEnemySpawnPoint.generated.h"
 
-class UBillboardComponent;
 class UTextRenderComponent;
 
 UCLASS()
