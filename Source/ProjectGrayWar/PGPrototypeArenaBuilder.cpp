@@ -1,11 +1,13 @@
 #include "PGPrototypeArenaBuilder.h"
 
+#include "PGArenaAtmosphereDecorator.h"
 #include "PGAdvancedWaveSpawner.h"
 #include "PGCheckpointZone.h"
 #include "PGCombatPickup.h"
 #include "PGEnemySpawnPoint.h"
 #include "PGExplosiveBarrel.h"
 #include "PGExtractionZone.h"
+#include "PGMissionDirector.h"
 #include "PGObjectiveZone.h"
 #include "PGResupplyStation.h"
 
@@ -26,6 +28,8 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnEnemySystem = true;
 	bSpawnExplosiveBarrels = true;
 	bSpawnPickups = true;
+	bSpawnMissionDirector = true;
+	bSpawnAtmosphereDecorator = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
@@ -101,12 +105,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (BuilderText)
+	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("ARENA BUILT\ncheckpoint -> resupply -> objective -> extraction")));
+		BuildDirectorAndAtmosphere();
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype arena built"));
+	if (BuilderText)
+	{
+		BuilderText->SetText(FText::FromString(TEXT("ARENA BUILT\nobjective -> extraction -> mission complete")));
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Prototype arena built with full mission integration"));
 }
 
 void APGPrototypeArenaBuilder::BuildBlockout()
@@ -120,7 +129,7 @@ void APGPrototypeArenaBuilder::BuildBlockout()
 	SpawnBlock(TEXT("Wall_East"), FVector(2150.0f, 0.0f, 120.0f), FVector(0.65f, 28.0f, 3.0f));
 	SpawnBlock(TEXT("Wall_West"), FVector(-2150.0f, 0.0f, 120.0f), FVector(0.65f, 28.0f, 3.0f));
 
-	// Corredores e coberturas
+	// Cobertura baixa / rotas
 	SpawnBlock(TEXT("Cover_Left_1"), FVector(-1150.0f, -520.0f, 35.0f), FVector(4.2f, 0.8f, 1.25f));
 	SpawnBlock(TEXT("Cover_Left_2"), FVector(-850.0f, 420.0f, 35.0f), FVector(3.3f, 0.8f, 1.25f));
 	SpawnBlock(TEXT("Cover_Right_1"), FVector(650.0f, -560.0f, 35.0f), FVector(3.6f, 0.8f, 1.25f));
@@ -132,14 +141,17 @@ void APGPrototypeArenaBuilder::BuildBlockout()
 	SpawnBlock(TEXT("Pillar_C"), FVector(1380.0f, -120.0f, 80.0f), FVector(1.1f, 1.1f, 2.0f));
 	SpawnBlock(TEXT("Pillar_D"), FVector(-1480.0f, 160.0f, 80.0f), FVector(1.1f, 1.1f, 2.0f));
 
-	// Plataforma de extração no fundo
+	// Plataformas
 	SpawnBlock(TEXT("Extraction_Platform"), FVector(1750.0f, 1050.0f, -30.0f), FVector(5.2f, 3.8f, 0.35f));
-
-	// Plataforma do objetivo no centro
 	SpawnBlock(TEXT("Objective_Platform"), FVector(350.0f, 0.0f, -28.0f), FVector(5.0f, 5.0f, 0.35f));
-
-	// Plataforma de resupply
 	SpawnBlock(TEXT("Resupply_Platform"), FVector(-1250.0f, 1050.0f, -28.0f), FVector(3.8f, 3.2f, 0.35f));
+	SpawnBlock(TEXT("Checkpoint_Platform"), FVector(-1750.0f, -1050.0f, -28.0f), FVector(3.8f, 3.2f, 0.35f));
+
+	// Algumas linhas de cover extras para ficar menos aberto
+	SpawnBlock(TEXT("Forward_Cover_A"), FVector(-250.0f, 1120.0f, 35.0f), FVector(3.2f, 0.7f, 1.15f));
+	SpawnBlock(TEXT("Forward_Cover_B"), FVector(550.0f, -1040.0f, 35.0f), FVector(3.2f, 0.7f, 1.15f));
+	SpawnBlock(TEXT("Mid_Cover_A"), FVector(-420.0f, 120.0f, 35.0f), FVector(0.75f, 3.4f, 1.15f));
+	SpawnBlock(TEXT("Mid_Cover_B"), FVector(780.0f, 120.0f, 35.0f), FVector(0.75f, 3.4f, 1.15f));
 
 	if (bShowDebugLabels)
 	{
@@ -266,6 +278,33 @@ void APGPrototypeArenaBuilder::BuildExplosivesAndPickups()
 	}
 }
 
+void APGPrototypeArenaBuilder::BuildDirectorAndAtmosphere()
+{
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	if (bSpawnMissionDirector)
+	{
+		GetWorld()->SpawnActor<APGMissionDirector>(
+			APGMissionDirector::StaticClass(),
+			ToWorld(FVector(0.0f, -1650.0f, 210.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnAtmosphereDecorator)
+	{
+		GetWorld()->SpawnActor<APGArenaAtmosphereDecorator>(
+			APGArenaAtmosphereDecorator::StaticClass(),
+			ToWorld(FVector(0.0f, 0.0f, 260.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+}
+
 AActor* APGPrototypeArenaBuilder::SpawnBlock(const FString& Name, const FVector& LocalLocation, const FVector& Scale)
 {
 	if (!GetWorld() || !CubeMesh)
@@ -276,12 +315,8 @@ AActor* APGPrototypeArenaBuilder::SpawnBlock(const FString& Name, const FVector&
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
 
-	// IMPORTANTE:
-	// Nao definimos SpawnParams.Name aqui.
-	// Antes usavamos MakeUniqueObjectName com nomes como Cover_Left_1.
-	// Em PIE/OpenWorld isso pode colidir com atores ja existentes e causar crash fatal:
-	// "Cannot generate unique name".
-	// Deixando a Unreal escolher o nome, o spawn fica seguro.
+	// Nao definimos SpawnParams.Name.
+	// A Unreal escolhe um nome seguro e evita crash "Cannot generate unique name".
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 	AStaticMeshActor* StaticMeshActor = GetWorld()->SpawnActor<AStaticMeshActor>(
@@ -296,7 +331,7 @@ AActor* APGPrototypeArenaBuilder::SpawnBlock(const FString& Name, const FVector&
 		return StaticMeshActor;
 	}
 
-	#if WITH_EDITOR
+#if WITH_EDITOR
 	StaticMeshActor->SetActorLabel(Name);
 #endif
 

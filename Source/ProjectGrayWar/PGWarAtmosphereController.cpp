@@ -1,6 +1,5 @@
 #include "PGWarAtmosphereController.h"
 
-#include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SceneComponent.h"
@@ -11,8 +10,6 @@ APGWarAtmosphereController::APGWarAtmosphereController()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
-	SunIntensity = 2.15f;
-	SunColor = FLinearColor(1.0f, 0.78f, 0.52f, 1.0f);
 	SkyIntensity = 0.18f;
 
 	FogDensity = 0.045f;
@@ -29,10 +26,9 @@ APGWarAtmosphereController::APGWarAtmosphereController()
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	RootComponent = SceneRoot;
 
-	DirectionalLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("WarDirectionalLight"));
-	DirectionalLight->SetupAttachment(SceneRoot);
-	DirectionalLight->SetRelativeRotation(FRotator(-38.0f, -28.0f, 0.0f));
-
+	// Sem DirectionalLight aqui.
+	// O mapa ja pode ter uma DirectionalLight principal.
+	// Assim removemos o warning de multiplas Directional Lights competindo.
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("WarSkyLight"));
 	SkyLight->SetupAttachment(SceneRoot);
 
@@ -49,7 +45,7 @@ APGWarAtmosphereController::APGWarAtmosphereController()
 	AtmosphereText->SetHorizontalAlignment(EHTA_Center);
 	AtmosphereText->SetVerticalAlignment(EVRTA_TextCenter);
 	AtmosphereText->SetWorldSize(28.0f);
-	AtmosphereText->SetText(FText::FromString(TEXT("WAR ATMOSPHERE\nlow saturation / fog / harsh light")));
+	AtmosphereText->SetText(FText::FromString(TEXT("WAR ATMOSPHERE\nfog / desaturation / harsh contrast")));
 }
 
 void APGWarAtmosphereController::BeginPlay()
@@ -61,12 +57,6 @@ void APGWarAtmosphereController::BeginPlay()
 
 void APGWarAtmosphereController::ApplyAtmosphereSettings()
 {
-	if (DirectionalLight)
-	{
-		DirectionalLight->SetIntensity(SunIntensity);
-		DirectionalLight->SetLightColor(SunColor);
-	}
-
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyIntensity);
@@ -101,5 +91,5 @@ void APGWarAtmosphereController::ApplyAtmosphereSettings()
 		PostProcess->Settings.FilmGrainIntensity = FilmGrainAmount;
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("War atmosphere applied"));
+	UE_LOG(LogTemp, Warning, TEXT("War atmosphere applied without extra directional light"));
 }

@@ -5,7 +5,6 @@
 
 #include "PGWarAtmosphereController.generated.h"
 
-class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UPostProcessComponent;
 class USceneComponent;
@@ -28,9 +27,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	USceneComponent* SceneRoot;
 
-	UPROPERTY(VisibleAnywhere, Category = "Components")
-	UDirectionalLightComponent* DirectionalLight;
-
+	// Package 25B:
+	// Nao criamos DirectionalLight aqui.
+	// A fase OpenWorld da Unreal ja costuma ter uma DirectionalLight/SunSky.
+	// Criar outra gera o aviso:
+	// "Multiple directional lights are competing..."
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	USkyLightComponent* SkyLight;
 
@@ -42,12 +43,6 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	UTextRenderComponent* AtmosphereText;
-
-	UPROPERTY(EditAnywhere, Category = "War Atmosphere|Light")
-	float SunIntensity;
-
-	UPROPERTY(EditAnywhere, Category = "War Atmosphere|Light")
-	FLinearColor SunColor;
 
 	UPROPERTY(EditAnywhere, Category = "War Atmosphere|Light")
 	float SkyIntensity;
