@@ -77,6 +77,9 @@ protected:
 	bool bSpawnSecondaryObjectiveSignalController;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnEmergencySupplyDropController;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bSpawnAtmosphereDecorator;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
