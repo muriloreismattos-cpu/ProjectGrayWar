@@ -19,6 +19,7 @@
 #include "PGMissionDirector.h"
 #include "PGMissionTimerController.h"
 #include "PGObjectiveZone.h"
+#include "PGObjectiveSignalController.h"
 #include "PGResupplyStation.h"
 #include "PGSmokeScreenSpawner.h"
 #include "PGWarzoneGuideSpawner.h"
@@ -52,6 +53,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnAfterActionReportController = true;
 	bSpawnExtractionDefenseDirector = true;
 	bSpawnExtractionSignalController = true;
+	bSpawnObjectiveSignalController = true;
 	bSpawnAtmosphereDecorator = true;
 	bSpawnBattlefieldHazards = true;
 	bSpawnBattlefieldProps = true;
@@ -156,7 +158,7 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnWarRadioController || bSpawnMissionTimerController || bSpawnAfterActionReportController || bSpawnExtractionDefenseDirector || bSpawnExtractionSignalController || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone || bSpawnSmokeScreens || bSpawnIntelObjectives)
+	if (bSpawnMissionDirector || bSpawnWarRadioController || bSpawnMissionTimerController || bSpawnAfterActionReportController || bSpawnExtractionDefenseDirector || bSpawnExtractionSignalController || bSpawnObjectiveSignalController || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone || bSpawnSmokeScreens || bSpawnIntelObjectives)
 	{
 		BuildDirectorAtmosphereAndHazards();
 	}
@@ -168,10 +170,10 @@ void APGPrototypeArenaBuilder::BuildArena()
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nplayer start -> radio -> mission timer -> after action report -> extraction defense -> extraction signal -> destructible cover -> objective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> intel -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nplayer start -> radio -> mission timer -> after action report -> extraction defense -> extraction signal -> objective signal -> destructible cover -> objective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> intel -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with radio, mission timer, after action report, extraction defense, extraction signal, destructible cover, battlefield props, guide beacons, artillery, smoke screens and intel"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with radio, mission timer, after action report, extraction defense, extraction signal, objective signal, destructible cover, battlefield props, guide beacons, artillery, smoke screens and intel"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -475,6 +477,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		GetWorld()->SpawnActor<APGExtractionSignalController>(
 			APGExtractionSignalController::StaticClass(),
 			ToWorld(FVector(1750.0f, 1050.0f, 260.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnObjectiveSignalController)
+	{
+		GetWorld()->SpawnActor<APGObjectiveSignalController>(
+			APGObjectiveSignalController::StaticClass(),
+			ToWorld(FVector(0.0f, 0.0f, 260.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);
