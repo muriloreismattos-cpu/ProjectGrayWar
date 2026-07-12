@@ -13,6 +13,7 @@
 #include "PGMissionDirector.h"
 #include "PGObjectiveZone.h"
 #include "PGResupplyStation.h"
+#include "PGSmokeScreenSpawner.h"
 #include "PGWarzoneGuideSpawner.h"
 
 #include "Components/SceneComponent.h"
@@ -40,6 +41,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnBattlefieldProps = true;
 	bSpawnGuideBeacons = true;
 	bSpawnArtilleryStrikeZone = true;
+	bSpawnSmokeScreens = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
 	bHasBuilt = false;
@@ -126,17 +128,17 @@ void APGPrototypeArenaBuilder::BuildArena()
 		BuildExplosivesAndPickups();
 	}
 
-	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone)
+	if (bSpawnMissionDirector || bSpawnAtmosphereDecorator || bSpawnBattlefieldHazards || bSpawnBattlefieldProps || bSpawnGuideBeacons || bSpawnArtilleryStrikeZone || bSpawnSmokeScreens)
 	{
 		BuildDirectorAtmosphereAndHazards();
 	}
 
 	if (BuilderText)
 	{
-		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> artillery -> mission complete")));
+		BuilderText->SetText(FText::FromString(TEXT("FULL WARZONE BUILT\nobjective -> extraction -> hazards -> props -> guide beacons -> artillery -> smoke screens -> mission complete")));
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props, guide beacons and artillery"));
+	UE_LOG(LogTemp, Warning, TEXT("Prototype full warzone built with battlefield props, guide beacons, artillery and smoke screens"));
 }
 
 bool APGPrototypeArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
@@ -388,6 +390,16 @@ void APGPrototypeArenaBuilder::BuildDirectorAtmosphereAndHazards()
 		GetWorld()->SpawnActor<APGArtilleryStrikeZone>(
 			APGArtilleryStrikeZone::StaticClass(),
 			ToWorld(FVector(0.0f, -120.0f, 85.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnSmokeScreens)
+	{
+		GetWorld()->SpawnActor<APGSmokeScreenSpawner>(
+			APGSmokeScreenSpawner::StaticClass(),
+			ToWorld(FVector(0.0f, 0.0f, 120.0f)),
 			GetYawRotation(0.0f),
 			SpawnParams
 		);
