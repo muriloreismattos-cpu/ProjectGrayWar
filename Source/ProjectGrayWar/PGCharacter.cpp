@@ -29,6 +29,7 @@
 #include "InputCoreTypes.h"
 
 #include "PGTargetDummy.h"
+#include "PGEnemyBot.h"
 
 APGCharacter::APGCharacter()
 {
@@ -2135,6 +2136,62 @@ void APGCharacter::Fire()
 						HeadshotHits,
 						Kills,
 						TotalDamageDealt
+					);
+				}
+			}
+			else if (APGEnemyBot* EnemyBot = Cast<APGEnemyBot>(HitActor))
+			{
+				const float HitDistance = FVector::Dist(TraceStart, HitResult.ImpactPoint);
+				float FinalDamage = CalculateWeaponDamageByDistance(HitDistance);
+
+				const FString HitBoneString = HitResult.BoneName.ToString();
+				const FString HitComponentString = HitResult.Component.IsValid()
+					? HitResult.Component->GetName()
+					: FString(TEXT("None"));
+
+				const bool bHeadshot =
+					HitBoneString.Contains(TEXT("head"), ESearchCase::IgnoreCase) ||
+					HitComponentString.Contains(TEXT("head"), ESearchCase::IgnoreCase);
+
+				if (bHeadshot)
+				{
+					FinalDamage *= HeadshotMultiplier;
+				}
+
+				const float DamageApplied = EnemyBot->ApplyBulletDamage(
+					FinalDamage,
+					bHeadshot,
+					GetController(),
+					this
+				);
+
+				if (DamageApplied > 0.0f)
+				{
+					const bool bKilledEnemy = EnemyBot->WasKilledByLastDamage();
+
+					ShotsHit++;
+					TotalDamageDealt += DamageApplied;
+
+					if (bHeadshot)
+					{
+						HeadshotHits++;
+					}
+
+					if (bKilledEnemy)
+					{
+						Kills++;
+					}
+
+					ShowHitMarker(bHeadshot, bKilledEnemy);
+					UpdateAmmoHUD();
+
+					UE_LOG(
+						LogTemp,
+						Warning,
+						TEXT("Enemy hit | Damage: %.1f | Headshot: %s | Killed: %s"),
+						DamageApplied,
+						bHeadshot ? TEXT("true") : TEXT("false"),
+						bKilledEnemy ? TEXT("true") : TEXT("false")
 					);
 				}
 			}
