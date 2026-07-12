@@ -56,6 +56,9 @@ protected:
 	bool bSpawnMissionDirector;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
+	bool bSpawnWarRadioController;
+
+	UPROPERTY(EditAnywhere, Category = "Arena Builder")
 	bool bSpawnAtmosphereDecorator;
 
 	UPROPERTY(EditAnywhere, Category = "Arena Builder")
