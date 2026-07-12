@@ -28,6 +28,7 @@ APGPrototypeArenaBuilder::APGPrototypeArenaBuilder()
 	bSpawnPickups = true;
 	bShowDebugLabels = true;
 	ArenaScale = 1.0f;
+	bHasBuilt = false;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	RootComponent = SceneRoot;
@@ -71,6 +72,14 @@ void APGPrototypeArenaBuilder::BuildArena()
 	{
 		return;
 	}
+
+	if (bHasBuilt)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Prototype arena already built by this builder. Skipping duplicate build."));
+		return;
+	}
+
+	bHasBuilt = true;
 
 	if (bSpawnBlockout)
 	{
@@ -266,7 +275,13 @@ AActor* APGPrototypeArenaBuilder::SpawnBlock(const FString& Name, const FVector&
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
-	SpawnParams.Name = MakeUniqueObjectName(GetWorld(), AStaticMeshActor::StaticClass(), FName(*Name));
+
+	// IMPORTANTE:
+	// Nao definimos SpawnParams.Name aqui.
+	// Antes usavamos MakeUniqueObjectName com nomes como Cover_Left_1.
+	// Em PIE/OpenWorld isso pode colidir com atores ja existentes e causar crash fatal:
+	// "Cannot generate unique name".
+	// Deixando a Unreal escolher o nome, o spawn fica seguro.
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 	AStaticMeshActor* StaticMeshActor = GetWorld()->SpawnActor<AStaticMeshActor>(
@@ -280,6 +295,10 @@ AActor* APGPrototypeArenaBuilder::SpawnBlock(const FString& Name, const FVector&
 	{
 		return StaticMeshActor;
 	}
+
+	#if WITH_EDITOR
+	StaticMeshActor->SetActorLabel(Name);
+#endif
 
 	UStaticMeshComponent* MeshComponent = StaticMeshActor->GetStaticMeshComponent();
 	MeshComponent->SetStaticMesh(CubeMesh);

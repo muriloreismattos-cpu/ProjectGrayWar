@@ -54,6 +54,8 @@ protected:
 	UPROPERTY()
 	UStaticMesh* CubeMesh;
 
+	bool bHasBuilt;
+
 	void BuildArena();
 	void BuildBlockout();
 	void BuildMissionActors();
