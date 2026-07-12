@@ -44,37 +44,52 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	UTextRenderComponent* HealthTextComponent;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Health")
 	float MaxHealth;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Movement")
 	float MoveSpeed;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Movement")
+	float StrafeSpeed;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Movement")
 	float DetectionRange;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
 	float AttackRange;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
 	float PreferredCombatDistance;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
 	float AttackDamage;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
-	float AttackInterval;
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
+	float AttackIntervalMin;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
+	float AttackIntervalMax;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
 	float AimHeightOffset;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
+	float EnemyAimSpreadDegrees;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
+	float EnemyMinimumAimSpreadDegrees;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Combat")
+	float ShotHitTolerance;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy|Debug")
 	bool bShowDebugShot;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Respawn")
 	float RespawnDelay;
 
-	UPROPERTY(EditAnywhere, Category = "Enemy")
+	UPROPERTY(EditAnywhere, Category = "Enemy|Respawn")
 	bool bRespawnAfterDeath;
 
 	float CurrentHealth;
@@ -82,6 +97,9 @@ protected:
 	bool bWasKilledByLastDamage;
 	float LastDamageTaken;
 	float LastAttackTime;
+	float CurrentAttackInterval;
+	float StrafeDirection;
+	float NextStrafeChangeTime;
 
 	FVector SpawnLocation;
 	FRotator SpawnRotation;
@@ -91,10 +109,12 @@ protected:
 	void UpdateEnemy(float DeltaTime);
 	void AttackPlayer(APGCharacter* PlayerCharacter);
 	bool HasLineOfSightToPlayer(APGCharacter* PlayerCharacter) const;
+	bool DoesShotHitPlayer(const FVector& FireStart, const FVector& FireEnd, const FHitResult& HitResult, bool bTraceHit, APGCharacter* PlayerCharacter) const;
 	FVector GetFireStartLocation() const;
 	void Die();
 	void Respawn();
 	void UpdateHealthText();
 	void ConfigureHitbox(UStaticMeshComponent* Component);
 	void SetEnemyAliveVisual(bool bAlive);
+	void UpdateStrafeDirection();
 };

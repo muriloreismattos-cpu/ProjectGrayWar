@@ -499,7 +499,7 @@ private:
 	FVector BulletHoleSize;
 	float BulletHoleLifeSpan;
 
-	// Camera recoil tuning - temporÃ¡rio universal, depois vai para cada arma
+	// Camera recoil tuning - temporÃƒÆ’Ã‚Â¡rio universal, depois vai para cada arma
 	float RecoilPitch;
 	float RecoilYawMin;
 	float RecoilYawMax;
@@ -614,6 +614,11 @@ private:
 	float DeathRespawnDelay;
 	bool bIsDead;
 	int32 PlayerDeaths;
+	bool bIsInvulnerable;
+	float RespawnInvulnerabilityTime;
+	float LastDamageFeedbackTime;
+	float DamageFeedbackDuration;
+	FTimerHandle InvulnerabilityTimerHandle;
 	FVector RespawnLocation;
 	FRotator RespawnRotation;
 	FTimerHandle PlayerRespawnTimerHandle;
@@ -671,6 +676,7 @@ private:
 
 	void Die();
 	void RespawnPlayer();
+	void EndRespawnInvulnerability();
 
 	void InitializeWeaponInventory();
 

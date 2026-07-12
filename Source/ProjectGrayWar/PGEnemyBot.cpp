@@ -17,14 +17,21 @@ APGEnemyBot::APGEnemyBot()
 	MaxHealth = 100.0f;
 	CurrentHealth = MaxHealth;
 
-	MoveSpeed = 260.0f;
+	MoveSpeed = 245.0f;
+	StrafeSpeed = 95.0f;
 	DetectionRange = 4500.0f;
-	AttackRange = 1800.0f;
-	PreferredCombatDistance = 950.0f;
-	AttackDamage = 9.0f;
-	AttackInterval = 0.85f;
+	AttackRange = 1750.0f;
+	PreferredCombatDistance = 900.0f;
+
+	AttackDamage = 6.0f;
+	AttackIntervalMin = 1.05f;
+	AttackIntervalMax = 1.55f;
 	AimHeightOffset = 55.0f;
+	EnemyAimSpreadDegrees = 6.5f;
+	EnemyMinimumAimSpreadDegrees = 1.75f;
+	ShotHitTolerance = 72.0f;
 	bShowDebugShot = true;
+
 	RespawnDelay = 3.0f;
 	bRespawnAfterDeath = true;
 
@@ -32,6 +39,9 @@ APGEnemyBot::APGEnemyBot()
 	bWasKilledByLastDamage = false;
 	LastDamageTaken = 0.0f;
 	LastAttackTime = -999.0f;
+	CurrentAttackInterval = 1.20f;
+	StrafeDirection = 1.0f;
+	NextStrafeChangeTime = 0.0f;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	RootComponent = SceneRoot;
@@ -79,6 +89,9 @@ void APGEnemyBot::BeginPlay()
 	bIsAlive = true;
 	bWasKilledByLastDamage = false;
 	LastDamageTaken = 0.0f;
+	LastAttackTime = -999.0f;
+	CurrentAttackInterval = FMath::FRandRange(AttackIntervalMin, AttackIntervalMax);
+	UpdateStrafeDirection();
 
 	UpdateHealthText();
 	SetEnemyAliveVisual(true);
@@ -189,9 +202,19 @@ void APGEnemyBot::UpdateEnemy(float DeltaTime)
 	{
 		AttackPlayer(PlayerCharacter);
 
-		if (DistanceToPlayer < PreferredCombatDistance * 0.65f && !Direction.IsNearlyZero())
+		if (!Direction.IsNearlyZero())
 		{
-			AddActorWorldOffset(-Direction * MoveSpeed * 0.45f * DeltaTime, true);
+			if (DistanceToPlayer < PreferredCombatDistance * 0.70f)
+			{
+				AddActorWorldOffset(-Direction * MoveSpeed * 0.50f * DeltaTime, true);
+			}
+			else if (DistanceToPlayer < PreferredCombatDistance * 1.35f)
+			{
+				UpdateStrafeDirection();
+
+				const FVector StrafeVector = Direction.RotateAngleAxis(90.0f, FVector::UpVector);
+				AddActorWorldOffset(StrafeVector * StrafeDirection * StrafeSpeed * DeltaTime, true);
+			}
 		}
 
 		return;
@@ -212,22 +235,32 @@ void APGEnemyBot::AttackPlayer(APGCharacter* PlayerCharacter)
 
 	const float CurrentTime = GetWorld()->GetTimeSeconds();
 
-	if (CurrentTime - LastAttackTime < AttackInterval)
+	if (CurrentTime - LastAttackTime < CurrentAttackInterval)
 	{
 		return;
 	}
 
 	LastAttackTime = CurrentTime;
+	CurrentAttackInterval = FMath::FRandRange(AttackIntervalMin, AttackIntervalMax);
 
 	const FVector FireStart = GetFireStartLocation();
-	const FVector FireEnd = PlayerCharacter->GetActorLocation() + FVector(0.0f, 0.0f, AimHeightOffset);
+	const FVector AimTarget = PlayerCharacter->GetActorLocation() + FVector(0.0f, 0.0f, AimHeightOffset);
+
+	const float DistanceToPlayer = FVector::Dist(FireStart, AimTarget);
+	const float DistanceAlpha = FMath::Clamp(DistanceToPlayer / FMath::Max(1.0f, AttackRange), 0.0f, 1.0f);
+	const float CurrentSpreadDegrees = FMath::Lerp(EnemyMinimumAimSpreadDegrees, EnemyAimSpreadDegrees, DistanceAlpha);
+	const float CurrentSpreadRadians = FMath::DegreesToRadians(CurrentSpreadDegrees);
+
+	const FVector BaseDirection = (AimTarget - FireStart).GetSafeNormal();
+	const FVector ShotDirection = FMath::VRandCone(BaseDirection, CurrentSpreadRadians);
+	const FVector FireEnd = FireStart + ShotDirection * (AttackRange + 300.0f);
 
 	FHitResult HitResult;
 
 	FCollisionQueryParams QueryParams;
 	QueryParams.AddIgnoredActor(this);
 
-	const bool bHit = GetWorld()->LineTraceSingleByChannel(
+	const bool bTraceHit = GetWorld()->LineTraceSingleByChannel(
 		HitResult,
 		FireStart,
 		FireEnd,
@@ -235,16 +268,7 @@ void APGEnemyBot::AttackPlayer(APGCharacter* PlayerCharacter)
 		QueryParams
 	);
 
-	bool bHitPlayer = false;
-
-	if (bHit)
-	{
-		bHitPlayer = HitResult.GetActor() == PlayerCharacter;
-	}
-	else
-	{
-		bHitPlayer = true;
-	}
+	const bool bHitPlayer = DoesShotHitPlayer(FireStart, FireEnd, HitResult, bTraceHit, PlayerCharacter);
 
 	if (bShowDebugShot)
 	{
@@ -267,13 +291,21 @@ void APGEnemyBot::AttackPlayer(APGCharacter* PlayerCharacter)
 		UE_LOG(
 			LogTemp,
 			Warning,
-			TEXT("Enemy fired at player for %.1f damage"),
-			AttackDamage
+			TEXT("Enemy fired and hit player | Damage: %.1f | Spread: %.1f | Interval: %.2f"),
+			AttackDamage,
+			CurrentSpreadDegrees,
+			CurrentAttackInterval
 		);
 	}
 	else
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Enemy shot blocked by: %s"), HitResult.GetActor() ? *HitResult.GetActor()->GetName() : TEXT("None"));
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Enemy fired and missed | Spread: %.1f | Interval: %.2f"),
+			CurrentSpreadDegrees,
+			CurrentAttackInterval
+		);
 	}
 }
 
@@ -306,6 +338,25 @@ bool APGEnemyBot::HasLineOfSightToPlayer(APGCharacter* PlayerCharacter) const
 	}
 
 	return HitResult.GetActor() == PlayerCharacter;
+}
+
+bool APGEnemyBot::DoesShotHitPlayer(const FVector& FireStart, const FVector& FireEnd, const FHitResult& HitResult, bool bTraceHit, APGCharacter* PlayerCharacter) const
+{
+	if (!PlayerCharacter)
+	{
+		return false;
+	}
+
+	if (bTraceHit)
+	{
+		return HitResult.GetActor() == PlayerCharacter;
+	}
+
+	const FVector PlayerCenter = PlayerCharacter->GetActorLocation() + FVector(0.0f, 0.0f, AimHeightOffset);
+	const FVector ClosestPoint = FMath::ClosestPointOnSegment(PlayerCenter, FireStart, FireEnd);
+	const float DistanceToShot = FVector::Dist(PlayerCenter, ClosestPoint);
+
+	return DistanceToShot <= ShotHitTolerance;
 }
 
 FVector APGEnemyBot::GetFireStartLocation() const
@@ -345,6 +396,8 @@ void APGEnemyBot::Respawn()
 	bWasKilledByLastDamage = false;
 	LastDamageTaken = 0.0f;
 	CurrentHealth = MaxHealth;
+	LastAttackTime = -999.0f;
+	CurrentAttackInterval = FMath::FRandRange(AttackIntervalMin, AttackIntervalMax);
 
 	SetActorLocationAndRotation(SpawnLocation, SpawnRotation, false, nullptr, ETeleportType::TeleportPhysics);
 
@@ -363,7 +416,7 @@ void APGEnemyBot::UpdateHealthText()
 
 	if (!bIsAlive)
 	{
-		HealthTextComponent->SetText(FText::FromString(TEXT("ENEMY DOWN\nRESPAWNING...")));
+		HealthTextComponent->SetText(FText::FromString(TEXT("RIFLE BOT DOWN\nRESPAWNING...")));
 		return;
 	}
 
@@ -387,7 +440,9 @@ void APGEnemyBot::ConfigureHitbox(UStaticMeshComponent* Component)
 	Component->SetCollisionObjectType(ECC_WorldDynamic);
 	Component->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Component->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-	Component->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+
+	// Importante: o bot ainda toma tiro, mas nao trava/bloqueia o player fisicamente.
+	Component->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 }
 
 void APGEnemyBot::SetEnemyAliveVisual(bool bAlive)
@@ -408,4 +463,22 @@ void APGEnemyBot::SetEnemyAliveVisual(bool bAlive)
 	{
 		HealthTextComponent->SetVisibility(true, true);
 	}
+}
+
+void APGEnemyBot::UpdateStrafeDirection()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+
+	if (CurrentTime < NextStrafeChangeTime)
+	{
+		return;
+	}
+
+	StrafeDirection = FMath::RandBool() ? 1.0f : -1.0f;
+	NextStrafeChangeTime = CurrentTime + FMath::FRandRange(1.0f, 2.3f);
 }

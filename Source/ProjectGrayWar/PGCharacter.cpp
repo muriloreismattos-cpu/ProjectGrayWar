@@ -129,12 +129,12 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.DamageFalloffEnd = 6500.0f;
 	CurrentWeaponConfig.HeadshotMultiplier = 2.0f;
 
-	// Quanto maior o nÃƒÂºmero, mais o tiro espalha.
+	// Quanto maior o nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmero, mais o tiro espalha.
 	CurrentWeaponConfig.HipFireSpreadDegrees = 2.0f;
 	CurrentWeaponConfig.AimSpreadDegrees = 0.05f;
 	CurrentWeaponConfig.SprintSpreadDegrees = 5.0f;
 
-	// Penalidade de precisÃƒÂ£o em movimento / no ar
+	// Penalidade de precisÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o em movimento / no ar
 	CurrentWeaponConfig.MoveSpreadPenaltyDegrees = 0.95f;
 	CurrentWeaponConfig.AirSpreadPenaltyDegrees = 3.0f;
 	CurrentWeaponConfig.AimMovementSpreadMultiplier = 0.35f;
@@ -145,12 +145,12 @@ APGCharacter::APGCharacter()
 	CurrentWeaponConfig.CrosshairSpreadScaleMultiplier = 0.17f;
 
 	// Spread bloom da MP7
-	// Quanto mais segura o tiro, mais a precisÃƒÂ£o abre temporariamente.
+	// Quanto mais segura o tiro, mais a precisÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o abre temporariamente.
 	CurrentWeaponConfig.SpreadIncreasePerShot = 0.18f;
 	CurrentWeaponConfig.MaxSpreadBloomDegrees = 3.0f;
 	CurrentWeaponConfig.SpreadRecoverySpeed = 5.5f;
 
-	// Recoil visual e de cÃƒÂ¢mera da MP7
+	// Recoil visual e de cÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢mera da MP7
 	CurrentWeaponConfig.CameraRecoilPitch = 0.38f;
 	CurrentWeaponConfig.CameraRecoilYawMin = -0.13f;
 	CurrentWeaponConfig.CameraRecoilYawMax = 0.13f;
@@ -319,25 +319,25 @@ APGCharacter::APGCharacter()
 	WeaponRestLocation = FVector(28.0f, 24.0f, -25.0f);
 	WeaponRestRotation = FRotator(0.0f, 90.0f, 0.0f);
 
-	// PosiÃƒÂ§ÃƒÂ£o visual da arma durante reload
+	// PosiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o visual da arma durante reload
 	WeaponReloadLocation = FVector(18.0f, 30.0f, -45.0f);
 	WeaponReloadRotation = FRotator(-12.0f, 105.0f, 8.0f);
 
-	// PosiÃƒÂ§ÃƒÂ£o visual da arma durante ADS / mira
-	// X = frente/trÃƒÂ¡s
+	// PosiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o visual da arma durante ADS / mira
+	// X = frente/trÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡s
 	// Y = esquerda/direita
 	// Z = cima/baixo
 	WeaponAimLocation = FVector(33.0f, 0.0f, -33.0f);
 	WeaponAimRotation = FRotator(0.0f, 90.0f, 0.0f);
 
-	// PosiÃƒÂ§ÃƒÂ£o visual da arma durante sprint/corrida
-	// X = frente/trÃƒÂ¡s
+	// PosiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o visual da arma durante sprint/corrida
+	// X = frente/trÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡s
 	// Y = esquerda/direita
 	// Z = cima/baixo
 	WeaponSprintLocation = FVector(20.0f, -4.0f, -36.0f);
 	WeaponSprintRotation = FRotator(8.0f, 78.0f, -18.0f);
 
-	// PosiÃƒÂ§ÃƒÂ£o visual da arma durante troca de arma
+	// PosiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o visual da arma durante troca de arma
 	WeaponSwitchLocation = FVector(18.0f, 20.0f, -55.0f);
 	WeaponSwitchRotation = FRotator(-18.0f, 105.0f, 10.0f);
 
@@ -407,6 +407,10 @@ APGCharacter::APGCharacter()
 	DeathRespawnDelay = 2.5f;
 	bIsDead = false;
 	PlayerDeaths = 0;
+	bIsInvulnerable = false;
+	RespawnInvulnerabilityTime = 2.0f;
+	LastDamageFeedbackTime = -999.0f;
+	DamageFeedbackDuration = 0.45f;
 	RespawnLocation = FVector::ZeroVector;
 	RespawnRotation = FRotator::ZeroRotator;
 
@@ -470,7 +474,7 @@ APGCharacter::APGCharacter()
 		UE_LOG(LogTemp, Error, TEXT("Failed to load weapon mesh at /Game/Weapons/Weapon_casing.Weapon_casing"));
 	}
 
-	// PosiÃƒÂ§ÃƒÂ£o inicial temporÃƒÂ¡ria da arma em primeira pessoa
+	// PosiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o inicial temporÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ria da arma em primeira pessoa
 	// X = para frente
 	// Y = direita/esquerda
 	// Z = cima/baixo
@@ -478,13 +482,13 @@ APGCharacter::APGCharacter()
 	WeaponMesh->SetRelativeRotation(WeaponRestRotation);
 	WeaponMesh->SetRelativeScale3D(FVector(1.1f));
 
-	// Arma visual apenas, sem atrapalhar colisÃƒÂ£o/tiro
+	// Arma visual apenas, sem atrapalhar colisÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o/tiro
 	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WeaponMesh->SetCastShadow(false);
 
 	// MP7 extra parts
-	// As peÃƒÂ§as ficam presas no WeaponMesh principal.
-	// Se os meshes foram exportados com o mesmo pivÃƒÂ´/origem, ZeroVector encaixa tudo direto.
+	// As peÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§as ficam presas no WeaponMesh principal.
+	// Se os meshes foram exportados com o mesmo pivÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â´/origem, ZeroVector encaixa tudo direto.
 
 	WeaponBarForFirearmSight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponBarForFirearmSight"));
 	WeaponBarForFirearmSight->SetupAttachment(WeaponMesh);
@@ -622,12 +626,12 @@ APGCharacter::APGCharacter()
 	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlashLight"));
 	MuzzleFlashLight->SetupAttachment(WeaponMesh);
 
-	// PosiÃƒÂ§ÃƒÂ£o temporÃƒÂ¡ria do clarÃƒÂ£o em relaÃƒÂ§ÃƒÂ£o ÃƒÂ  arma.
-	// Como a arma estÃƒÂ¡ rotacionada em Yaw 90,
-	// o cano estÃƒÂ¡ sendo tratado como eixo Y negativo da mesh.
+	// PosiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o temporÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ria do clarÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o em relaÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â  arma.
+	// Como a arma estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ rotacionada em Yaw 90,
+	// o cano estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ sendo tratado como eixo Y negativo da mesh.
 	MuzzleFlashLight->SetRelativeLocation(FVector(0.0f, -70.0f, 2.0f));
 
-	// Luz curta para parecer clarÃƒÂ£o do cano, nÃƒÂ£o luz vindo do corpo
+	// Luz curta para parecer clarÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o do cano, nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o luz vindo do corpo
 	MuzzleFlashLight->SetIntensity(4500.0f);
 	MuzzleFlashLight->SetAttenuationRadius(90.0f);
 	MuzzleFlashLight->SetLightColor(FLinearColor(1.0f, 0.58f, 0.18f));
@@ -838,7 +842,7 @@ void APGCharacter::Tick(float DeltaTime)
 	// - Mira ADS: usa pose de mira
 	// - Andando/correndo: aplica weapon bob
 	// - Mouse: aplica weapon sway
-	// - Parado: volta para a posiÃƒÂ§ÃƒÂ£o normal
+	// - Parado: volta para a posiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o normal
 	if (WeaponMesh)
 	{
 		FVector TargetWeaponLocation = WeaponRestLocation;
@@ -893,7 +897,7 @@ void APGCharacter::Tick(float DeltaTime)
 				GetCharacterMovement() &&
 				GetCharacterMovement()->IsMovingOnGround();
 
-			// Durante ADS a arma fica mais estÃƒÂ¡vel, sem bob forte.
+			// Durante ADS a arma fica mais estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡vel, sem bob forte.
 			if (bIsMovingOnGround && !bUseADS)
 			{
 				const bool bCurrentlySprinting = bIsSprinting;
@@ -1077,7 +1081,7 @@ void APGCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &APGCharacter::ToggleFireMode);
 
 	// Training stats reset.
-	// P = zera estatÃƒÂ­sticas de treino no HUD.
+	// P = zera estatÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­sticas de treino no HUD.
 	PlayerInputComponent->BindKey(EKeys::P, IE_Pressed, this, &APGCharacter::ResetCombatStats);
 
 	// Grenade.
@@ -1123,7 +1127,7 @@ void APGCharacter::Look(const FInputActionValue& Value)
 	AddControllerPitchInput(AdjustedLookAxisVector.Y);
 
 	// Weapon sway:
-	// Quando o mouse mexe para um lado, a arma dÃƒÂ¡ uma leve atrasada visual.
+	// Quando o mouse mexe para um lado, a arma dÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ uma leve atrasada visual.
 	WeaponSwayTargetYaw = FMath::Clamp(
 		-AdjustedLookAxisVector.X * WeaponSwayAmount,
 		-WeaponSwayMaxAmount,
@@ -1364,6 +1368,23 @@ void APGCharacter::StopSprint()
 
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
+
+	bIsInvulnerable = true;
+	LastDamageFeedbackTime = -999.0f;
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(InvulnerabilityTimerHandle);
+		GetWorldTimerManager().SetTimer(
+			InvulnerabilityTimerHandle,
+			this,
+			&APGCharacter::EndRespawnInvulnerability,
+			RespawnInvulnerabilityTime,
+			false
+		);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Respawn protection enabled for %.1f seconds"), RespawnInvulnerabilityTime);
 	UpdateAmmoHUD();
 }
 
@@ -1490,6 +1511,23 @@ void APGCharacter::StartSlide()
 
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
+
+	bIsInvulnerable = true;
+	LastDamageFeedbackTime = -999.0f;
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(InvulnerabilityTimerHandle);
+		GetWorldTimerManager().SetTimer(
+			InvulnerabilityTimerHandle,
+			this,
+			&APGCharacter::EndRespawnInvulnerability,
+			RespawnInvulnerabilityTime,
+			false
+		);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Respawn protection enabled for %.1f seconds"), RespawnInvulnerabilityTime);
 	UpdateAmmoHUD();
 
 	UE_LOG(LogTemp, Warning, TEXT("Slide started"));
@@ -1518,6 +1556,23 @@ void APGCharacter::StopSlide()
 	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
+
+	bIsInvulnerable = true;
+	LastDamageFeedbackTime = -999.0f;
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(InvulnerabilityTimerHandle);
+		GetWorldTimerManager().SetTimer(
+			InvulnerabilityTimerHandle,
+			this,
+			&APGCharacter::EndRespawnInvulnerability,
+			RespawnInvulnerabilityTime,
+			false
+		);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Respawn protection enabled for %.1f seconds"), RespawnInvulnerabilityTime);
 	UpdateAmmoHUD();
 
 	UE_LOG(LogTemp, Warning, TEXT("Slide ended"));
@@ -1633,6 +1688,17 @@ bool APGCharacter::AddArmor(float Amount)
 
 bool APGCharacter::ApplyPlayerDamage(float DamageAmount, AActor* DamageCauser)
 {
+	if (DamageAmount > 0.0f && !bIsDead && bIsInvulnerable)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Damage blocked by respawn invulnerability"));
+		return false;
+	}
+
+	if (DamageAmount > 0.0f && !bIsDead && GetWorld())
+	{
+		LastDamageFeedbackTime = GetWorld()->GetTimeSeconds();
+	}
+
 	if (DamageAmount <= 0.0f || bIsDead)
 	{
 		return false;
@@ -1779,6 +1845,23 @@ void APGCharacter::ThrowFragGrenade()
 	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
+
+	bIsInvulnerable = true;
+	LastDamageFeedbackTime = -999.0f;
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(InvulnerabilityTimerHandle);
+		GetWorldTimerManager().SetTimer(
+			InvulnerabilityTimerHandle,
+			this,
+			&APGCharacter::EndRespawnInvulnerability,
+			RespawnInvulnerabilityTime,
+			false
+		);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Respawn protection enabled for %.1f seconds"), RespawnInvulnerabilityTime);
 	UpdateAmmoHUD();
 
 	const FVector CameraLocation = FirstPersonCamera->GetComponentLocation();
@@ -2351,6 +2434,10 @@ void APGCharacter::ResetCombatStats()
 	CurrentKillStreak = 0;
 	BestKillStreak = 0;
 	PlayerDeaths = 0;
+	bIsInvulnerable = false;
+	RespawnInvulnerabilityTime = 2.0f;
+	LastDamageFeedbackTime = -999.0f;
+	DamageFeedbackDuration = 0.45f;
 
 	UpdateAmmoHUD();
 
@@ -2572,6 +2659,11 @@ void APGCharacter::Die()
 	}
 
 	bIsDead = true;
+	bIsInvulnerable = false;
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(InvulnerabilityTimerHandle);
+	}
 	PlayerDeaths++;
 	CurrentKillStreak = 0;
 
@@ -2647,9 +2739,34 @@ void APGCharacter::RespawnPlayer()
 	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
+
+	bIsInvulnerable = true;
+	LastDamageFeedbackTime = -999.0f;
+
+	if (GetWorld())
+	{
+		GetWorldTimerManager().ClearTimer(InvulnerabilityTimerHandle);
+		GetWorldTimerManager().SetTimer(
+			InvulnerabilityTimerHandle,
+			this,
+			&APGCharacter::EndRespawnInvulnerability,
+			RespawnInvulnerabilityTime,
+			false
+		);
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Respawn protection enabled for %.1f seconds"), RespawnInvulnerabilityTime);
 	UpdateAmmoHUD();
 
 	UE_LOG(LogTemp, Warning, TEXT("Player respawned | HP: %.0f/%.0f"), CurrentHealth, MaxHealth);
+}
+
+void APGCharacter::EndRespawnInvulnerability()
+{
+	bIsInvulnerable = false;
+	UpdateAmmoHUD();
+
+	UE_LOG(LogTemp, Warning, TEXT("Respawn protection ended"));
 }
 
 void APGCharacter::InitializeWeaponInventory()
@@ -3613,7 +3730,7 @@ void APGCharacter::SpawnBulletHole(const FHitResult& HitResult)
 
 	if (BulletHole)
 	{
-		// Reduz o desaparecimento do decal quando ele estÃƒÂ¡ longe/pequeno na tela
+		// Reduz o desaparecimento do decal quando ele estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ longe/pequeno na tela
 		BulletHole->SetFadeScreenSize(0.0001f);
 	}
 }
