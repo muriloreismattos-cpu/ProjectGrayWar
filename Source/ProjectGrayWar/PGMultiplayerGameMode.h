@@ -33,6 +33,8 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	virtual void EndMatchRound();
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
+	virtual void StartNextRoundFromPostMatch();
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	virtual void NotifyPlayerKilled(AController* KillerController, AController* VictimController);
@@ -61,6 +63,8 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	float MatchTimerTickInterval;
+	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
+	float PostMatchTimeSeconds;
 
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	int32 TeamScoreLimit;
@@ -85,9 +89,12 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	bool bAutoStartMatchAfterWarmup;
+	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
+	bool bAutoRestartAfterPostMatch;
 
 	FTimerHandle WarmupTimerHandle;
 	FTimerHandle MatchTimerHandle;
+	FTimerHandle PostMatchTimerHandle;
 
 	void AssignTeamToPlayer(APlayerController* PlayerController);
 	EPGTeam ChooseBalancedTeam() const;
@@ -96,6 +103,7 @@ protected:
 	AController* FindFirstControllerForTeam(EPGTeam Team, AController* ExcludedController = nullptr) const;
 
 	void TickMatchTimer();
+	void TickPostMatchTimer();
 	void ResetAllPlayerMatchStats();
 	void CheckScoreLimit();
 	void HandleScoreLimitReached(EPGTeam WinningTeam);

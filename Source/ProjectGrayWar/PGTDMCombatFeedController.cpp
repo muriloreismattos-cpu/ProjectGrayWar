@@ -286,5 +286,5 @@ FString APGTDMCombatFeedController::BuildPhaseLine() const
 		return FString::Printf(TEXT("MATCH LIVE %.0fs"), PGGameState->GetMatchTimeRemaining());
 	}
 
-	return TEXT("POST MATCH");
+	return FString::Printf(TEXT("POST MATCH %.0fs"), PGGameState->GetMatchTimeRemaining());
 }

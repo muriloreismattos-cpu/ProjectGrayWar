@@ -20,6 +20,7 @@ APGMultiplayerGameMode::APGMultiplayerGameMode()
 	WarmupTimeSeconds = 10.0f;
 	MatchTimeSeconds = 600.0f;
 	MatchTimerTickInterval = 1.0f;
+	PostMatchTimeSeconds = 8.0f;
 
 	TeamScoreLimit = 0;
 	KillScoreReward = 100;
@@ -30,6 +31,7 @@ APGMultiplayerGameMode::APGMultiplayerGameMode()
 	bFriendlyFireCountsAsPenalty = true;
 	bUseTeamSpawnPoints = true;
 	bAutoStartMatchAfterWarmup = true;
+	bAutoRestartAfterPostMatch = true;
 }
 
 void APGMultiplayerGameMode::BeginPlay()
@@ -94,6 +96,7 @@ void APGMultiplayerGameMode::StartWarmup()
 {
 	GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
 	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PostMatchTimerHandle);
 
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
@@ -129,6 +132,7 @@ void APGMultiplayerGameMode::StartMatchRound()
 {
 	GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
 	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PostMatchTimerHandle);
 
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
@@ -138,6 +142,9 @@ void APGMultiplayerGameMode::StartMatchRound()
 	}
 
 	ResetAllPlayerMatchStats();
+
+	// PG round start team spawn reset
+	MoveAllPlayersToTeamSpawns();
 
 	if (MatchTimeSeconds > 0.0f)
 	{
@@ -157,23 +164,40 @@ void APGMultiplayerGameMode::EndMatchRound()
 {
 	GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
 	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+	GetWorldTimerManager().ClearTimer(PostMatchTimerHandle);
+
+	const EPGTeam WinningTeam = GetWinningTeam();
 
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::PostMatch);
-		PGGameState->SetMatchTimeRemaining(0.0f);
+		PGGameState->SetMatchTimeRemaining(PostMatchTimeSeconds);
 	}
 
-	const EPGTeam WinningTeam = GetWinningTeam();
+	// PG postmatch auto restart loop
+	if (bAutoRestartAfterPostMatch && PostMatchTimeSeconds > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(
+			PostMatchTimerHandle,
+			this,
+			&APGMultiplayerGameMode::TickPostMatchTimer,
+			MatchTimerTickInterval,
+			true
+		);
+	}
+	else if (bAutoRestartAfterPostMatch)
+	{
+		StartNextRoundFromPostMatch();
+	}
 
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Multiplayer match round ended | Winner: %d"),
-		static_cast<int32>(WinningTeam)
+		TEXT("Multiplayer match round ended | Winner: %d | RestartIn: %.1f"),
+		static_cast<int32>(WinningTeam),
+		PostMatchTimeSeconds
 	);
 }
-
 void APGMultiplayerGameMode::NotifyPlayerKilled(AController* KillerController, AController* VictimController)
 {
 	APGMultiplayerGameState* PGGameState = GetPGGameState();
@@ -371,7 +395,7 @@ AActor* APGMultiplayerGameMode::FindBestTeamSpawn(AController* Player) const
 		DesiredTeam = PGPlayerState->GetPlayerTeam();
 	}
 
-	// PG fallback spawn team before PostLogin
+	// PG advanced team spawn selection
 	if (DesiredTeam == EPGTeam::Neutral && bAutoAssignTeams)
 	{
 		DesiredTeam = ChooseBalancedTeam();
@@ -380,8 +404,9 @@ AActor* APGMultiplayerGameMode::FindBestTeamSpawn(AController* Player) const
 	TArray<AActor*> FoundActors;
 	UGameplayStatics::GetAllActorsOfClass(GetWorld(), APGTeamSpawnPoint::StaticClass(), FoundActors);
 
-	APGTeamSpawnPoint* FirstNeutralSpawn = nullptr;
-	APGTeamSpawnPoint* FirstAnySpawn = nullptr;
+	TArray<APGTeamSpawnPoint*> TeamCandidates;
+	TArray<APGTeamSpawnPoint*> NeutralCandidates;
+	TArray<APGTeamSpawnPoint*> AnyCandidates;
 
 	for (AActor* Actor : FoundActors)
 	{
@@ -392,30 +417,134 @@ AActor* APGMultiplayerGameMode::FindBestTeamSpawn(AController* Player) const
 			continue;
 		}
 
-		if (!FirstAnySpawn)
-		{
-			FirstAnySpawn = SpawnPoint;
-		}
-
-		if (SpawnPoint->GetSpawnTeam() == EPGTeam::Neutral && !FirstNeutralSpawn)
-		{
-			FirstNeutralSpawn = SpawnPoint;
-		}
+		AnyCandidates.Add(SpawnPoint);
 
 		if (SpawnPoint->GetSpawnTeam() == DesiredTeam)
 		{
-			return SpawnPoint;
+			TeamCandidates.Add(SpawnPoint);
+		}
+		else if (SpawnPoint->GetSpawnTeam() == EPGTeam::Neutral)
+		{
+			NeutralCandidates.Add(SpawnPoint);
 		}
 	}
 
-	if (FirstNeutralSpawn)
+	const TArray<APGTeamSpawnPoint*>* CandidateList = &TeamCandidates;
+
+	if (CandidateList->Num() <= 0 && NeutralCandidates.Num() > 0)
 	{
-		return FirstNeutralSpawn;
+		CandidateList = &NeutralCandidates;
 	}
 
-	return FirstAnySpawn;
-}
+	if (CandidateList->Num() <= 0)
+	{
+		CandidateList = &AnyCandidates;
+	}
 
+	if (CandidateList->Num() <= 0)
+	{
+		return nullptr;
+	}
+
+	APGTeamSpawnPoint* BestSpawn = nullptr;
+	float BestScore = -99999999.0f;
+
+	for (APGTeamSpawnPoint* SpawnPoint : *CandidateList)
+	{
+		if (!SpawnPoint)
+		{
+			continue;
+		}
+
+		const FVector SpawnLocation = SpawnPoint->GetActorLocation();
+
+		float MinEnemyDistance = 999999.0f;
+		float MinFriendlyDistance = 999999.0f;
+		float MinAnyPawnDistance = 999999.0f;
+		int32 EnemyCount = 0;
+		int32 FriendlyCount = 0;
+
+		for (FConstPlayerControllerIterator Iterator = GetWorld()->GetPlayerControllerIterator(); Iterator; ++Iterator)
+		{
+			APlayerController* OtherController = Iterator->Get();
+
+			if (!OtherController || OtherController == Player)
+			{
+				continue;
+			}
+
+			APawn* OtherPawn = OtherController->GetPawn();
+
+			if (!OtherPawn)
+			{
+				continue;
+			}
+
+			const float Distance = FVector::Dist(SpawnLocation, OtherPawn->GetActorLocation());
+			MinAnyPawnDistance = FMath::Min(MinAnyPawnDistance, Distance);
+
+			const APGMultiplayerPlayerState* OtherPlayerState = GetPGPlayerStateFromController(OtherController);
+			const EPGTeam OtherTeam = OtherPlayerState
+				? OtherPlayerState->GetPlayerTeam()
+				: EPGTeam::Neutral;
+
+			if (OtherTeam == DesiredTeam && DesiredTeam != EPGTeam::Neutral)
+			{
+				FriendlyCount++;
+				MinFriendlyDistance = FMath::Min(MinFriendlyDistance, Distance);
+			}
+			else if (OtherTeam != DesiredTeam && OtherTeam != EPGTeam::Neutral)
+			{
+				EnemyCount++;
+				MinEnemyDistance = FMath::Min(MinEnemyDistance, Distance);
+			}
+		}
+
+		float SpawnScore = FMath::FRandRange(0.0f, 90.0f);
+
+		if (EnemyCount > 0)
+		{
+			// Prefer spawns far from enemies.
+			SpawnScore += FMath::Clamp(MinEnemyDistance, 0.0f, 3200.0f);
+		}
+		else
+		{
+			SpawnScore += 1800.0f;
+		}
+
+		if (FriendlyCount > 0)
+		{
+			// Small penalty for spawning directly on top of teammates.
+			SpawnScore -= FMath::Max(0.0f, 550.0f - MinFriendlyDistance) * 1.25f;
+		}
+
+		// Strong penalty if any pawn is basically occupying this spawn.
+		if (MinAnyPawnDistance < 220.0f)
+		{
+			SpawnScore -= 2800.0f;
+		}
+
+		if (SpawnScore > BestScore)
+		{
+			BestScore = SpawnScore;
+			BestSpawn = SpawnPoint;
+		}
+	}
+
+	if (BestSpawn)
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("Advanced team spawn selected | Team: %d | Spawn: %s | Score: %.1f"),
+			static_cast<int32>(DesiredTeam),
+			*BestSpawn->GetName(),
+			BestScore
+		);
+	}
+
+	return BestSpawn ? BestSpawn : (*CandidateList)[0];
+}
 AController* APGMultiplayerGameMode::FindFirstControllerForTeam(EPGTeam Team, AController* ExcludedController) const
 {
 	if (!GetWorld())
@@ -461,6 +590,32 @@ AController* APGMultiplayerGameMode::FindFirstControllerForTeam(EPGTeam Team, AC
 }
 
 
+void APGMultiplayerGameMode::StartNextRoundFromPostMatch()
+{
+	GetWorldTimerManager().ClearTimer(PostMatchTimerHandle);
+
+	UE_LOG(LogTemp, Warning, TEXT("Starting next multiplayer round from postmatch"));
+
+	StartWarmup();
+}
+
+void APGMultiplayerGameMode::TickPostMatchTimer()
+{
+	APGMultiplayerGameState* PGGameState = GetPGGameState();
+
+	if (!PGGameState || PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::PostMatch)
+	{
+		return;
+	}
+
+	const float NewTimeRemaining = PGGameState->GetMatchTimeRemaining() - MatchTimerTickInterval;
+	PGGameState->SetMatchTimeRemaining(FMath::Max(0.0f, NewTimeRemaining));
+
+	if (NewTimeRemaining <= 0.0f)
+	{
+		StartNextRoundFromPostMatch();
+	}
+}
 void APGMultiplayerGameMode::TickMatchTimer()
 {
 	APGMultiplayerGameState* PGGameState = GetPGGameState();
