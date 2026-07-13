@@ -45,6 +45,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
 	int32 GetTeamScoreLimit() const;
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
+	void MoveAllPlayersToTeamSpawns();
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
+	void MoveControllerToTeamSpawn(AController* Controller) const;
 
 protected:
 

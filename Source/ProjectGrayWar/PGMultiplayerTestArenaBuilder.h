@@ -10,6 +10,7 @@
 class UTextRenderComponent;
 class APGTeamSpawnPoint;
 class APGTDMScoreTestPad;
+class APGTDMCombatFeedController;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGMultiplayerTestArenaBuilder : public AActor
@@ -49,7 +50,12 @@ protected:
 	bool bSpawnTDMModeInfo;
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
+	bool bSpawnTDMCombatFeed;
+
+	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
 	bool bSpawnTDMScoreTestPads;
+	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
+	bool bDisableScoreTestPadsForRealPvP;
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
 	float ArenaScale;

@@ -1,8 +1,10 @@
 #include "PGMultiplayerTestArenaBuilder.h"
 
+#include "PGMultiplayerGameMode.h"
 #include "PGMultiplayerScoreboardDebugController.h"
 #include "PGTeamSpawnPoint.h"
 #include "PGTDMModeInfoController.h"
+#include "PGTDMCombatFeedController.h"
 #include "PGTDMScoreTestPad.h"
 
 #include "Components/SceneComponent.h"
@@ -22,7 +24,9 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnTeamSpawns = true;
 	bSpawnDebugScoreboard = true;
 	bSpawnTDMModeInfo = true;
-	bSpawnTDMScoreTestPads = true;
+	bSpawnTDMCombatFeed = true;
+	bSpawnTDMScoreTestPads = false;
+	bDisableScoreTestPadsForRealPvP = true;
 	ArenaScale = 1.0f;
 	TeamSpawnPointClass = APGTeamSpawnPoint::StaticClass();
 	bHasBuilt = false;
@@ -75,9 +79,14 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 	if (bSpawnTeamSpawns)
 	{
 		BuildTeamSpawns();
+
+		if (APGMultiplayerGameMode* MultiplayerGameMode = GetWorld()->GetAuthGameMode<APGMultiplayerGameMode>())
+		{
+			MultiplayerGameMode->MoveAllPlayersToTeamSpawns();
+		}
 	}
 
-	if (bSpawnDebugScoreboard || bSpawnTDMModeInfo || bSpawnTDMScoreTestPads)
+	if (bSpawnDebugScoreboard || bSpawnTDMModeInfo || bSpawnTDMCombatFeed || (bSpawnTDMScoreTestPads && !bDisableScoreTestPadsForRealPvP))
 	{
 		BuildDebugSystems();
 	}
@@ -151,9 +160,18 @@ void APGMultiplayerTestArenaBuilder::BuildDebugSystems()
 		);
 	}
 
-	if (bSpawnTDMScoreTestPads)
+	if (bSpawnTDMScoreTestPads && !bDisableScoreTestPadsForRealPvP)
 	{
 		BuildScoreTestPads();
+	}
+	if (bSpawnTDMCombatFeed)
+	{
+		GetWorld()->SpawnActor<APGTDMCombatFeedController>(
+			APGTDMCombatFeedController::StaticClass(),
+			ToWorld(FVector(1420.0f, 0.0f, 320.0f)),
+			GetYawRotation(-90.0f),
+			SpawnParams
+		);
 	}
 }
 

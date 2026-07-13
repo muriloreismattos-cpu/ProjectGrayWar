@@ -7,6 +7,7 @@
 #include "PGTeamSpawnPoint.h"
 
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 
 APGMultiplayerGameMode::APGMultiplayerGameMode()
@@ -52,6 +53,9 @@ void APGMultiplayerGameMode::PostLogin(APlayerController* NewPlayer)
 	if (APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(NewPlayer))
 	{
 		PGPlayerState->ResetMatchStats();
+		// Fix initial PIE spawn: team is assigned after Super::PostLogin,
+		// so the first spawn can happen before team spawns are usable.
+		MoveControllerToTeamSpawn(NewPlayer);
 
 		UE_LOG(
 			LogTemp,
@@ -300,6 +304,59 @@ EPGTeam APGMultiplayerGameMode::ChooseBalancedTeam() const
 	return TeamOneCount <= TeamTwoCount ? EPGTeam::TeamOne : EPGTeam::TeamTwo;
 }
 
+void APGMultiplayerGameMode::MoveAllPlayersToTeamSpawns()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	for (FConstPlayerControllerIterator Iterator = GetWorld()->GetPlayerControllerIterator(); Iterator; ++Iterator)
+	{
+		APlayerController* PlayerController = Iterator->Get();
+
+		if (PlayerController)
+		{
+			MoveControllerToTeamSpawn(PlayerController);
+		}
+	}
+}
+
+void APGMultiplayerGameMode::MoveControllerToTeamSpawn(AController* Controller) const
+{
+	if (!Controller)
+	{
+		return;
+	}
+
+	APawn* Pawn = Controller->GetPawn();
+
+	if (!Pawn)
+	{
+		return;
+	}
+
+	AActor* TeamSpawn = FindBestTeamSpawn(Controller);
+
+	if (!TeamSpawn)
+	{
+		return;
+	}
+
+	FVector SpawnLocation = TeamSpawn->GetActorLocation();
+	SpawnLocation.Z += 92.0f;
+
+	Pawn->SetActorLocation(SpawnLocation, false, nullptr, ETeleportType::TeleportPhysics);
+	Pawn->SetActorRotation(TeamSpawn->GetActorRotation());
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Player moved to team spawn | Controller: %s | Spawn: %s"),
+		*Controller->GetName(),
+		*TeamSpawn->GetName()
+	);
+}
 AActor* APGMultiplayerGameMode::FindBestTeamSpawn(AController* Player) const
 {
 	if (!GetWorld())
@@ -312,6 +369,12 @@ AActor* APGMultiplayerGameMode::FindBestTeamSpawn(AController* Player) const
 	if (const APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(Player))
 	{
 		DesiredTeam = PGPlayerState->GetPlayerTeam();
+	}
+
+	// PG fallback spawn team before PostLogin
+	if (DesiredTeam == EPGTeam::Neutral && bAutoAssignTeams)
+	{
+		DesiredTeam = ChooseBalancedTeam();
 	}
 
 	TArray<AActor*> FoundActors;

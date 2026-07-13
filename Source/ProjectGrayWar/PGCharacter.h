@@ -16,6 +16,7 @@ class UInputMappingContext;
 class UInputAction;
 class UUserWidget;
 class UTextBlock;
+class UTextRenderComponent;
 class USoundBase;
 class UMaterialInterface;
 class APGFragGrenade;
@@ -265,6 +266,16 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
 	UStaticMeshComponent* WeaponMesh;
 
+	// Temporary third-person body proxy for multiplayer testing
+	UPROPERTY(VisibleAnywhere, Category = "Multiplayer")
+	UStaticMeshComponent* MultiplayerDebugBodyMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Multiplayer")
+	UPointLightComponent* MultiplayerTeamLight;
+
+	UPROPERTY(VisibleAnywhere, Category = "Multiplayer")
+	UTextRenderComponent* MultiplayerNameText;
+
 	// MP7 extra parts
 	UPROPERTY(VisibleAnywhere, Category = "Weapon Visuals")
 	UStaticMeshComponent* WeaponBarForFirearmSight;
@@ -500,7 +511,7 @@ private:
 	FVector BulletHoleSize;
 	float BulletHoleLifeSpan;
 
-	// Camera recoil tuning - temporÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡rio universal, depois vai para cada arma
+	// Camera recoil tuning - temporÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡rio universal, depois vai para cada arma
 	float RecoilPitch;
 	float RecoilYawMin;
 	float RecoilYawMax;
@@ -668,12 +679,20 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+
+	UFUNCTION(Server, Reliable)
+	void ServerReportPlayerBulletHit(APGCharacter* TargetCharacter, float DamageAmount, bool bHeadshot);
+
+	bool ApplyBulletDamageToPlayerTarget(APGCharacter* TargetCharacter, float DamageAmount, bool bHeadshot);
+
 	void FireAfterSprintOutDelay();
 	void ResetCombatStats();
 	float CalculateWeaponDamageByDistance(float Distance) const;
 	void UpdateSpreadBloom(float DeltaTime);
 	float CalculateCurrentSpreadDegreesForCrosshair() const;
 	void UpdateCrosshairVisual(float DeltaTime);
+	void UpdateMultiplayerVisuals(float DeltaTime);
+
 
 	void Die();
 	void RespawnPlayer();
