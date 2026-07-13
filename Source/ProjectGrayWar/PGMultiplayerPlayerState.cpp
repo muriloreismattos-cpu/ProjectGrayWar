@@ -36,7 +36,16 @@ float APGMultiplayerPlayerState::GetKillDeathRatio() const{ return Deaths <= 0 ?
 FPGScoreboardEntry APGMultiplayerPlayerState::BuildScoreboardEntry() const
 {
 	FPGScoreboardEntry Entry;
-	Entry.PlayerName = GetPlayerName();
+		const FString BasePlayerName = GetPlayerName().IsEmpty()
+		? FString(TEXT("Player"))
+		: GetPlayerName();
+
+	// PG unique scoreboard display name
+	Entry.PlayerName = FString::Printf(
+		TEXT("%s_%d"),
+		*BasePlayerName,
+		GetPlayerId()
+	);
 	Entry.Team = PlayerTeam;
 	Entry.Kills = Kills;
 	Entry.Deaths = Deaths;
