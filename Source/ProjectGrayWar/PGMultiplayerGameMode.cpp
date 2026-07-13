@@ -212,6 +212,50 @@ void APGMultiplayerGameMode::NotifyPlayerKilled(AController* KillerController, A
 	CheckScoreLimit();
 }
 
+void APGMultiplayerGameMode::DebugAwardTeamKill(EPGTeam AwardingTeam, AController* VictimController)
+{
+	APGMultiplayerGameState* PGGameState = GetPGGameState();
+
+	if (!PGGameState || PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::InProgress)
+	{
+		return;
+	}
+
+	if (AwardingTeam != EPGTeam::TeamOne && AwardingTeam != EPGTeam::TeamTwo)
+	{
+		return;
+	}
+
+	APGMultiplayerPlayerState* VictimState = GetPGPlayerStateFromController(VictimController);
+
+	if (VictimState)
+	{
+		VictimState->AddDeath(1);
+	}
+
+	AController* KillerController = FindFirstControllerForTeam(AwardingTeam, VictimController);
+	APGMultiplayerPlayerState* KillerState = GetPGPlayerStateFromController(KillerController);
+
+	if (KillerState)
+	{
+		KillerState->AddKill(1);
+		KillerState->AddMatchScore(KillScoreReward);
+	}
+
+	PGGameState->AddTeamScore(AwardingTeam, 1);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Debug TDM kill awarded | Team: %d | KillerFound: %s"),
+		static_cast<int32>(AwardingTeam),
+		KillerState ? TEXT("true") : TEXT("false")
+	);
+
+	CheckScoreLimit();
+}
+
+
 int32 APGMultiplayerGameMode::GetTeamPlayerCount(EPGTeam Team) const
 {
 	int32 Count = 0;
@@ -308,6 +352,51 @@ AActor* APGMultiplayerGameMode::FindBestTeamSpawn(AController* Player) const
 
 	return FirstAnySpawn;
 }
+
+AController* APGMultiplayerGameMode::FindFirstControllerForTeam(EPGTeam Team, AController* ExcludedController) const
+{
+	if (!GetWorld())
+	{
+		return nullptr;
+	}
+
+	for (FConstPlayerControllerIterator Iterator = GetWorld()->GetPlayerControllerIterator(); Iterator; ++Iterator)
+	{
+		APlayerController* PlayerController = Iterator->Get();
+
+		if (!PlayerController || PlayerController == ExcludedController)
+		{
+			continue;
+		}
+
+		const APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(PlayerController);
+
+		if (PGPlayerState && PGPlayerState->GetPlayerTeam() == Team)
+		{
+			return PlayerController;
+		}
+	}
+
+	for (FConstPlayerControllerIterator Iterator = GetWorld()->GetPlayerControllerIterator(); Iterator; ++Iterator)
+	{
+		APlayerController* PlayerController = Iterator->Get();
+
+		if (!PlayerController)
+		{
+			continue;
+		}
+
+		const APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(PlayerController);
+
+		if (PGPlayerState && PGPlayerState->GetPlayerTeam() == Team)
+		{
+			return PlayerController;
+		}
+	}
+
+	return nullptr;
+}
+
 
 void APGMultiplayerGameMode::TickMatchTimer()
 {

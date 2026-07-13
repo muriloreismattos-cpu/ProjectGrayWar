@@ -37,6 +37,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	virtual void NotifyPlayerKilled(AController* KillerController, AController* VictimController);
 
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Debug")
+	virtual void DebugAwardTeamKill(EPGTeam AwardingTeam, AController* VictimController);
+
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
 	int32 GetTeamPlayerCount(EPGTeam Team) const;
 
@@ -85,6 +88,7 @@ protected:
 	EPGTeam ChooseBalancedTeam() const;
 
 	AActor* FindBestTeamSpawn(AController* Player) const;
+	AController* FindFirstControllerForTeam(EPGTeam Team, AController* ExcludedController = nullptr) const;
 
 	void TickMatchTimer();
 	void ResetAllPlayerMatchStats();

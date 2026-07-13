@@ -9,6 +9,7 @@
 
 class UTextRenderComponent;
 class APGTeamSpawnPoint;
+class APGTDMScoreTestPad;
 
 UCLASS()
 class PROJECTGRAYWAR_API APGMultiplayerTestArenaBuilder : public AActor
@@ -48,6 +49,9 @@ protected:
 	bool bSpawnTDMModeInfo;
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
+	bool bSpawnTDMScoreTestPads;
+
+	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
 	float ArenaScale;
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
@@ -59,6 +63,7 @@ protected:
 	void BuildBlockout();
 	void BuildTeamSpawns();
 	void BuildDebugSystems();
+	void BuildScoreTestPads();
 
 	void SpawnBlock(const FString& Name, const FVector& Location, const FVector& Scale);
 	APGTeamSpawnPoint* SpawnTeamSpawn(EPGTeam Team, const FVector& Location, float YawDegrees);

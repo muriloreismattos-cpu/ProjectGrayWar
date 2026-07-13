@@ -3,6 +3,7 @@
 #include "PGMultiplayerScoreboardDebugController.h"
 #include "PGTeamSpawnPoint.h"
 #include "PGTDMModeInfoController.h"
+#include "PGTDMScoreTestPad.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -21,6 +22,7 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnTeamSpawns = true;
 	bSpawnDebugScoreboard = true;
 	bSpawnTDMModeInfo = true;
+	bSpawnTDMScoreTestPads = true;
 	ArenaScale = 1.0f;
 	TeamSpawnPointClass = APGTeamSpawnPoint::StaticClass();
 	bHasBuilt = false;
@@ -75,7 +77,7 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 		BuildTeamSpawns();
 	}
 
-	if (bSpawnDebugScoreboard)
+	if (bSpawnDebugScoreboard || bSpawnTDMModeInfo || bSpawnTDMScoreTestPads)
 	{
 		BuildDebugSystems();
 	}
@@ -148,6 +150,47 @@ void APGMultiplayerTestArenaBuilder::BuildDebugSystems()
 			SpawnParams
 		);
 	}
+
+	if (bSpawnTDMScoreTestPads)
+	{
+		BuildScoreTestPads();
+	}
+}
+
+void APGMultiplayerTestArenaBuilder::BuildScoreTestPads()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	APGTDMScoreTestPad* TeamOnePad = GetWorld()->SpawnActor<APGTDMScoreTestPad>(
+		APGTDMScoreTestPad::StaticClass(),
+		ToWorld(FVector(-520.0f, -720.0f, 35.0f)),
+		GetYawRotation(0.0f),
+		SpawnParams
+	);
+
+	if (TeamOnePad)
+	{
+		TeamOnePad->SetAwardingTeam(EPGTeam::TeamOne);
+	}
+
+	APGTDMScoreTestPad* TeamTwoPad = GetWorld()->SpawnActor<APGTDMScoreTestPad>(
+		APGTDMScoreTestPad::StaticClass(),
+		ToWorld(FVector(520.0f, 720.0f, 35.0f)),
+		GetYawRotation(180.0f),
+		SpawnParams
+	);
+
+	if (TeamTwoPad)
+	{
+		TeamTwoPad->SetAwardingTeam(EPGTeam::TeamTwo);
+	}
 }
 
 void APGMultiplayerTestArenaBuilder::SpawnBlock(const FString& Name, const FVector& Location, const FVector& Scale)
@@ -173,11 +216,11 @@ void APGMultiplayerTestArenaBuilder::SpawnBlock(const FString& Name, const FVect
 		return;
 	}
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshObj(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 
-	if (CubeMeshObj.Succeeded())
+	if (CubeMesh)
 	{
-		BlockActor->GetStaticMeshComponent()->SetStaticMesh(CubeMeshObj.Object);
+		BlockActor->GetStaticMeshComponent()->SetStaticMesh(CubeMesh);
 	}
 
 	BlockActor->SetActorScale3D(Scale * ArenaScale);

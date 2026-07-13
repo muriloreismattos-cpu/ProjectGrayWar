@@ -1,0 +1,289 @@
+#include "PGMultiplayerTestArenaBuilder.h"
+
+#include "PGMultiplayerScoreboardDebugController.h"
+#include "PGTeamSpawnPoint.h"
+#include "PGTDMModeInfoController.h"
+#include "PGTDMScoreTestPad.h"
+
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Engine/StaticMeshActor.h"
+#include "Kismet/GameplayStatics.h"
+#include "UObject/ConstructorHelpers.h"
+
+APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	bBuildOnBeginPlay = true;
+	bPreventDuplicateArenaBuilders = true;
+	bSpawnBlockout = true;
+	bSpawnTeamSpawns = true;
+	bSpawnDebugScoreboard = true;
+	bSpawnTDMModeInfo = true;
+	bSpawnTDMScoreTestPads = true;
+	ArenaScale = 1.0f;
+	TeamSpawnPointClass = APGTeamSpawnPoint::StaticClass();
+	bHasBuilt = false;
+
+	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
+	RootComponent = SceneRoot;
+
+	BuilderText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("BuilderText"));
+	BuilderText->SetupAttachment(SceneRoot);
+	BuilderText->SetRelativeLocation(FVector(0.0f, 0.0f, 300.0f));
+	BuilderText->SetRelativeRotation(FRotator(0.0f, 180.0f, 0.0f));
+	BuilderText->SetHorizontalAlignment(EHTA_Center);
+	BuilderText->SetVerticalAlignment(EVRTA_TextCenter);
+	BuilderText->SetWorldSize(32.0f);
+	BuilderText->SetText(FText::FromString(TEXT("PG Multiplayer Test Arena Builder")));
+}
+
+void APGMultiplayerTestArenaBuilder::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!bBuildOnBeginPlay)
+	{
+		return;
+	}
+
+	if (bPreventDuplicateArenaBuilders && ShouldSkipBecauseAnotherBuilderExists())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Multiplayer test arena skipped because another builder already exists"));
+		return;
+	}
+
+	BuildMultiplayerTestArena();
+}
+
+void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
+{
+	if (bHasBuilt || !GetWorld())
+	{
+		return;
+	}
+
+	bHasBuilt = true;
+
+	if (bSpawnBlockout)
+	{
+		BuildBlockout();
+	}
+
+	if (bSpawnTeamSpawns)
+	{
+		BuildTeamSpawns();
+	}
+
+	if (bSpawnDebugScoreboard || bSpawnTDMModeInfo || bSpawnTDMScoreTestPads)
+	{
+		BuildDebugSystems();
+	}
+
+	if (BuilderText)
+	{
+		BuilderText->SetText(FText::FromString(TEXT("MULTIPLAYER TEST ARENA\nTeam spawns + scoreboard debug ready")));
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Multiplayer test arena built"));
+}
+
+void APGMultiplayerTestArenaBuilder::BuildBlockout()
+{
+	SpawnBlock(TEXT("MP_Floor"), FVector(0.0f, 0.0f, -55.0f), FVector(34.0f, 24.0f, 0.55f));
+
+	SpawnBlock(TEXT("MP_Wall_North"), FVector(0.0f, 1250.0f, 160.0f), FVector(34.0f, 0.55f, 3.0f));
+	SpawnBlock(TEXT("MP_Wall_South"), FVector(0.0f, -1250.0f, 160.0f), FVector(34.0f, 0.55f, 3.0f));
+	SpawnBlock(TEXT("MP_Wall_East"), FVector(1750.0f, 0.0f, 160.0f), FVector(0.55f, 24.0f, 3.0f));
+	SpawnBlock(TEXT("MP_Wall_West"), FVector(-1750.0f, 0.0f, 160.0f), FVector(0.55f, 24.0f, 3.0f));
+
+	SpawnBlock(TEXT("MP_Center_Cover_A"), FVector(-260.0f, 0.0f, 65.0f), FVector(2.5f, 0.55f, 1.35f));
+	SpawnBlock(TEXT("MP_Center_Cover_B"), FVector(260.0f, 0.0f, 65.0f), FVector(2.5f, 0.55f, 1.35f));
+	SpawnBlock(TEXT("MP_Center_Cover_C"), FVector(0.0f, 320.0f, 65.0f), FVector(0.55f, 2.5f, 1.35f));
+	SpawnBlock(TEXT("MP_Center_Cover_D"), FVector(0.0f, -320.0f, 65.0f), FVector(0.55f, 2.5f, 1.35f));
+
+	SpawnBlock(TEXT("MP_TeamOne_Cover_1"), FVector(-1150.0f, -650.0f, 70.0f), FVector(3.2f, 0.65f, 1.45f));
+	SpawnBlock(TEXT("MP_TeamOne_Cover_2"), FVector(-1150.0f, 650.0f, 70.0f), FVector(3.2f, 0.65f, 1.45f));
+
+	SpawnBlock(TEXT("MP_TeamTwo_Cover_1"), FVector(1150.0f, -650.0f, 70.0f), FVector(3.2f, 0.65f, 1.45f));
+	SpawnBlock(TEXT("MP_TeamTwo_Cover_2"), FVector(1150.0f, 650.0f, 70.0f), FVector(3.2f, 0.65f, 1.45f));
+
+	SpawnBlock(TEXT("MP_Lane_North_Mid"), FVector(0.0f, 820.0f, 95.0f), FVector(5.0f, 0.65f, 1.9f));
+	SpawnBlock(TEXT("MP_Lane_South_Mid"), FVector(0.0f, -820.0f, 95.0f), FVector(5.0f, 0.65f, 1.9f));
+}
+
+void APGMultiplayerTestArenaBuilder::BuildTeamSpawns()
+{
+	SpawnTeamSpawn(EPGTeam::TeamOne, FVector(-1450.0f, -420.0f, 55.0f), 0.0f);
+	SpawnTeamSpawn(EPGTeam::TeamOne, FVector(-1450.0f, 0.0f, 55.0f), 0.0f);
+	SpawnTeamSpawn(EPGTeam::TeamOne, FVector(-1450.0f, 420.0f, 55.0f), 0.0f);
+
+	SpawnTeamSpawn(EPGTeam::TeamTwo, FVector(1450.0f, -420.0f, 55.0f), 180.0f);
+	SpawnTeamSpawn(EPGTeam::TeamTwo, FVector(1450.0f, 0.0f, 55.0f), 180.0f);
+	SpawnTeamSpawn(EPGTeam::TeamTwo, FVector(1450.0f, 420.0f, 55.0f), 180.0f);
+}
+
+void APGMultiplayerTestArenaBuilder::BuildDebugSystems()
+{
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	if (bSpawnDebugScoreboard)
+	{
+		GetWorld()->SpawnActor<APGMultiplayerScoreboardDebugController>(
+			APGMultiplayerScoreboardDebugController::StaticClass(),
+			ToWorld(FVector(0.0f, -1080.0f, 260.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnTDMModeInfo)
+	{
+		GetWorld()->SpawnActor<APGTDMModeInfoController>(
+			APGTDMModeInfoController::StaticClass(),
+			ToWorld(FVector(0.0f, 1080.0f, 260.0f)),
+			GetYawRotation(180.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnTDMScoreTestPads)
+	{
+		BuildScoreTestPads();
+	}
+}
+
+void APGMultiplayerTestArenaBuilder::BuildScoreTestPads()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	APGTDMScoreTestPad* TeamOnePad = GetWorld()->SpawnActor<APGTDMScoreTestPad>(
+		APGTDMScoreTestPad::StaticClass(),
+		ToWorld(FVector(-520.0f, -720.0f, 35.0f)),
+		GetYawRotation(0.0f),
+		SpawnParams
+	);
+
+	if (TeamOnePad)
+	{
+		TeamOnePad->SetAwardingTeam(EPGTeam::TeamOne);
+	}
+
+	APGTDMScoreTestPad* TeamTwoPad = GetWorld()->SpawnActor<APGTDMScoreTestPad>(
+		APGTDMScoreTestPad::StaticClass(),
+		ToWorld(FVector(520.0f, 720.0f, 35.0f)),
+		GetYawRotation(180.0f),
+		SpawnParams
+	);
+
+	if (TeamTwoPad)
+	{
+		TeamTwoPad->SetAwardingTeam(EPGTeam::TeamTwo);
+	}
+}
+
+void APGMultiplayerTestArenaBuilder::SpawnBlock(const FString& Name, const FVector& Location, const FVector& Scale)
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	AStaticMeshActor* BlockActor = GetWorld()->SpawnActor<AStaticMeshActor>(
+		AStaticMeshActor::StaticClass(),
+		ToWorld(Location),
+		GetYawRotation(0.0f),
+		SpawnParams
+	);
+
+	if (!BlockActor)
+	{
+		return;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshObj(TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+	if (CubeMeshObj.Succeeded())
+	{
+		BlockActor->GetStaticMeshComponent()->SetStaticMesh(CubeMeshObj.Object);
+	}
+
+	BlockActor->SetActorScale3D(Scale * ArenaScale);
+	BlockActor->GetStaticMeshComponent()->SetMobility(EComponentMobility::Static);
+
+#if WITH_EDITOR
+	BlockActor->SetActorLabel(Name);
+#endif
+}
+
+APGTeamSpawnPoint* APGMultiplayerTestArenaBuilder::SpawnTeamSpawn(EPGTeam Team, const FVector& Location, float YawDegrees)
+{
+	if (!GetWorld() || !TeamSpawnPointClass)
+	{
+		return nullptr;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	APGTeamSpawnPoint* SpawnPoint = GetWorld()->SpawnActor<APGTeamSpawnPoint>(
+		TeamSpawnPointClass,
+		ToWorld(Location),
+		GetYawRotation(YawDegrees),
+		SpawnParams
+	);
+
+	if (SpawnPoint)
+	{
+		SpawnPoint->SetSpawnTeam(Team);
+	}
+
+	return SpawnPoint;
+}
+
+bool APGMultiplayerTestArenaBuilder::ShouldSkipBecauseAnotherBuilderExists() const
+{
+	if (!GetWorld())
+	{
+		return false;
+	}
+
+	TArray<AActor*> FoundBuilders;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), APGMultiplayerTestArenaBuilder::StaticClass(), FoundBuilders);
+
+	for (AActor* BuilderActor : FoundBuilders)
+	{
+		if (BuilderActor && BuilderActor != this)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+FVector APGMultiplayerTestArenaBuilder::ToWorld(const FVector& LocalLocation) const
+{
+	return GetActorTransform().TransformPosition(LocalLocation * ArenaScale);
+}
+
+FRotator APGMultiplayerTestArenaBuilder::GetYawRotation(float YawDegrees) const
+{
+	return FRotator(0.0f, GetActorRotation().Yaw + YawDegrees, 0.0f);
+}
