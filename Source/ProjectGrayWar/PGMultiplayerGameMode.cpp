@@ -121,6 +121,9 @@ void APGMultiplayerGameMode::StartWarmup()
 	{
 		// PG rebalance teams at round start
 		RebalanceTeamsForRound();
+	// PG playable polish warmup team spawn sync
+	MoveAllPlayersToTeamSpawns();
+
 	}
 	ResetAllPlayerMatchStats();
 
@@ -163,6 +166,8 @@ void APGMultiplayerGameMode::StartMatchRound()
 
 	// PG round start player pawn reset
 	ResetAllPlayerPawnsForRound();
+	// PG playable polish match live team spawn sync
+	MoveAllPlayersToTeamSpawns();
 
 	// PG round start team spawn reset
 	MoveAllPlayersToTeamSpawns();
