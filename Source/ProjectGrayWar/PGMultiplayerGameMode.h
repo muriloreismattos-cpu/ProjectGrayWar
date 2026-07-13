@@ -80,6 +80,8 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	bool bAutoAssignTeams;
+	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
+	bool bRebalanceTeamsAtRoundStart;
 
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	bool bFriendlyFireCountsAsPenalty;
@@ -98,6 +100,7 @@ protected:
 
 	void AssignTeamToPlayer(APlayerController* PlayerController);
 	EPGTeam ChooseBalancedTeam() const;
+	void RebalanceTeamsForRound();
 
 	AActor* FindBestTeamSpawn(AController* Player) const;
 	AController* FindFirstControllerForTeam(EPGTeam Team, AController* ExcludedController = nullptr) const;

@@ -4,6 +4,7 @@
 #include "PGMultiplayerScoreboardDebugController.h"
 #include "PGTDMRoundStatusController.h"
 #include "PGTDMRespawnStatusController.h"
+#include "PGTDMTeamBalanceStatusController.h"
 #include "PGTeamSpawnPoint.h"
 #include "PGTDMModeInfoController.h"
 #include "PGTDMCombatFeedController.h"
@@ -27,6 +28,7 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnDebugScoreboard = true;
 	bSpawnTDMRoundStatus = true;
 	bSpawnTDMRespawnStatus = true;
+	bSpawnTDMTeamBalanceStatus = true;
 	bSpawnTDMModeInfo = true;
 	bSpawnTDMCombatFeed = true;
 	bSpawnTDMScoreTestPads = false;
@@ -228,6 +230,15 @@ void APGMultiplayerTestArenaBuilder::BuildScoreTestPads()
 		GetWorld()->SpawnActor<APGTDMRespawnStatusController>(
 			APGTDMRespawnStatusController::StaticClass(),
 			ToWorld(FVector(-980.0f, 1080.0f, 300.0f)),
+			GetYawRotation(180.0f),
+			SpawnParams
+		);
+	}
+	if (bSpawnTDMTeamBalanceStatus)
+	{
+		GetWorld()->SpawnActor<APGTDMTeamBalanceStatusController>(
+			APGTDMTeamBalanceStatusController::StaticClass(),
+			ToWorld(FVector(980.0f, 1080.0f, 300.0f)),
 			GetYawRotation(180.0f),
 			SpawnParams
 		);

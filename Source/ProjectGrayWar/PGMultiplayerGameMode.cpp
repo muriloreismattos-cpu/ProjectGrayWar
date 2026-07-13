@@ -28,6 +28,7 @@ APGMultiplayerGameMode::APGMultiplayerGameMode()
 	TeamKillScorePenalty = -100;
 
 	bAutoAssignTeams = true;
+	bRebalanceTeamsAtRoundStart = true;
 	bFriendlyFireCountsAsPenalty = true;
 	bUseTeamSpawnPoints = true;
 	bAutoStartMatchAfterWarmup = true;
@@ -116,6 +117,11 @@ void APGMultiplayerGameMode::StartWarmup()
 		PGGameState->ResetTeamScores();
 	}
 
+		if (bRebalanceTeamsAtRoundStart)
+	{
+		// PG rebalance teams at round start
+		RebalanceTeamsForRound();
+	}
 	ResetAllPlayerMatchStats();
 
 	if (bAutoStartMatchAfterWarmup)
@@ -333,6 +339,80 @@ void APGMultiplayerGameMode::AssignTeamToPlayer(APlayerController* PlayerControl
 	}
 }
 
+void APGMultiplayerGameMode::RebalanceTeamsForRound()
+{
+	if (!GetWorld() || !bAutoAssignTeams)
+	{
+		return;
+	}
+
+	TArray<APGMultiplayerPlayerState*> ActivePlayerStates;
+
+	for (FConstPlayerControllerIterator Iterator = GetWorld()->GetPlayerControllerIterator(); Iterator; ++Iterator)
+	{
+		APlayerController* PlayerController = Iterator->Get();
+
+		if (!PlayerController)
+		{
+			continue;
+		}
+
+		APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(PlayerController);
+
+		if (!PGPlayerState)
+		{
+			continue;
+		}
+
+		if (PGPlayerState->GetPlayerTeam() == EPGTeam::Spectator)
+		{
+			continue;
+		}
+
+		ActivePlayerStates.Add(PGPlayerState);
+	}
+
+	if (ActivePlayerStates.Num() <= 0)
+	{
+		return;
+	}
+
+	int32 TeamOneCount = 0;
+	int32 TeamTwoCount = 0;
+
+	for (int32 Index = 0; Index < ActivePlayerStates.Num(); ++Index)
+	{
+		APGMultiplayerPlayerState* PGPlayerState = ActivePlayerStates[Index];
+
+		if (!PGPlayerState)
+		{
+			continue;
+		}
+
+		const EPGTeam TargetTeam = TeamOneCount <= TeamTwoCount
+			? EPGTeam::TeamOne
+			: EPGTeam::TeamTwo;
+
+		PGPlayerState->SetPlayerTeam(TargetTeam);
+
+		if (TargetTeam == EPGTeam::TeamOne)
+		{
+			TeamOneCount++;
+		}
+		else
+		{
+			TeamTwoCount++;
+		}
+	}
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("TDM teams rebalanced | TeamOne: %d | TeamTwo: %d"),
+		TeamOneCount,
+		TeamTwoCount
+	);
+}
 EPGTeam APGMultiplayerGameMode::ChooseBalancedTeam() const
 {
 	const int32 TeamOneCount = GetTeamPlayerCount(EPGTeam::TeamOne);
