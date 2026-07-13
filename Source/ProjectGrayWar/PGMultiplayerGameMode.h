@@ -105,9 +105,11 @@ protected:
 	AActor* FindBestTeamSpawn(AController* Player) const;
 	AController* FindFirstControllerForTeam(EPGTeam Team, AController* ExcludedController = nullptr) const;
 
+	void TickWarmupTimer();
 	void TickMatchTimer();
 	void TickPostMatchTimer();
 	void ResetAllPlayerMatchStats();
+	void ResetAllPlayerPawnsForRound();
 	void CheckScoreLimit();
 	void HandleScoreLimitReached(EPGTeam WinningTeam);
 	EPGTeam GetWinningTeam() const;

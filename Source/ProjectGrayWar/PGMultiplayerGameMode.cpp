@@ -132,12 +132,13 @@ void APGMultiplayerGameMode::StartWarmup()
 		}
 		else
 		{
+			// PG warmup countdown replication
 			GetWorldTimerManager().SetTimer(
 				WarmupTimerHandle,
 				this,
-				&APGMultiplayerGameMode::StartMatchRound,
-				WarmupTimeSeconds,
-				false
+				&APGMultiplayerGameMode::TickWarmupTimer,
+				MatchTimerTickInterval,
+				true
 			);
 		}
 	}
@@ -159,6 +160,9 @@ void APGMultiplayerGameMode::StartMatchRound()
 	}
 
 	ResetAllPlayerMatchStats();
+
+	// PG round start player pawn reset
+	ResetAllPlayerPawnsForRound();
 
 	// PG round start team spawn reset
 	MoveAllPlayersToTeamSpawns();
@@ -709,6 +713,24 @@ void APGMultiplayerGameMode::TickPostMatchTimer()
 		StartNextRoundFromPostMatch();
 	}
 }
+void APGMultiplayerGameMode::TickWarmupTimer()
+{
+	APGMultiplayerGameState* PGGameState = GetPGGameState();
+
+	if (!PGGameState || PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::Warmup)
+	{
+		return;
+	}
+
+	const float NewTimeRemaining = PGGameState->GetMatchTimeRemaining() - MatchTimerTickInterval;
+	PGGameState->SetMatchTimeRemaining(FMath::Max(0.0f, NewTimeRemaining));
+
+	if (NewTimeRemaining <= 0.0f)
+	{
+		GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
+		StartMatchRound();
+	}
+}
 void APGMultiplayerGameMode::TickMatchTimer()
 {
 	APGMultiplayerGameState* PGGameState = GetPGGameState();
@@ -727,6 +749,32 @@ void APGMultiplayerGameMode::TickMatchTimer()
 	}
 }
 
+void APGMultiplayerGameMode::ResetAllPlayerPawnsForRound()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	for (FConstPlayerControllerIterator Iterator = GetWorld()->GetPlayerControllerIterator(); Iterator; ++Iterator)
+	{
+		APlayerController* PlayerController = Iterator->Get();
+
+		if (!PlayerController)
+		{
+			continue;
+		}
+
+		APGCharacter* PGCharacter = Cast<APGCharacter>(PlayerController->GetPawn());
+
+		if (!PGCharacter)
+		{
+			continue;
+		}
+
+		PGCharacter->ForceMultiplayerRoundReset();
+	}
+}
 void APGMultiplayerGameMode::ResetAllPlayerMatchStats()
 {
 	if (!GameState)
