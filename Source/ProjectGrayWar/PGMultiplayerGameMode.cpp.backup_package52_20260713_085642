@@ -1,0 +1,57 @@
+#include "PGMultiplayerGameMode.h"
+#include "PGMultiplayerGameState.h"
+#include "PGMultiplayerPlayerState.h"
+#include "GameFramework/PlayerController.h"
+
+APGMultiplayerGameMode::APGMultiplayerGameMode()
+{
+	PlayerStateClass = APGMultiplayerPlayerState::StaticClass();
+	GameStateClass = APGMultiplayerGameState::StaticClass();
+	WarmupTimeSeconds = 10.0f;
+	MatchTimeSeconds = 600.0f;
+	KillScoreReward = 100;
+	TeamKillScorePenalty = -100;
+	bAutoAssignTeams = true;
+	bFriendlyFireCountsAsPenalty = true;
+}
+
+void APGMultiplayerGameMode::BeginPlay(){ Super::BeginPlay(); StartWarmup(); UE_LOG(LogTemp, Warning, TEXT("ProjectGrayWar multiplayer game mode online")); }
+void APGMultiplayerGameMode::PostLogin(APlayerController* NewPlayer)
+{
+	Super::PostLogin(NewPlayer);
+	if (bAutoAssignTeams){ AssignTeamToPlayer(NewPlayer); }
+	if (APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(NewPlayer))
+	{
+		PGPlayerState->ResetMatchStats();
+		UE_LOG(LogTemp, Warning, TEXT("Player joined multiplayer match | %s | Team: %d"), *PGPlayerState->GetPlayerName(), static_cast<int32>(PGPlayerState->GetPlayerTeam()));
+	}
+}
+void APGMultiplayerGameMode::Logout(AController* Exiting)
+{
+	if (APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(Exiting)){ UE_LOG(LogTemp, Warning, TEXT("Player left multiplayer match | %s"), *PGPlayerState->GetPlayerName()); }
+	Super::Logout(Exiting);
+}
+void APGMultiplayerGameMode::StartWarmup(){ if(APGMultiplayerGameState* GS=GetPGGameState()){ GS->SetMatchPhase(EPGMultiplayerMatchPhase::Warmup); GS->SetMatchTimeRemaining(WarmupTimeSeconds); GS->ResetTeamScores(); } }
+void APGMultiplayerGameMode::StartMatchRound(){ if(APGMultiplayerGameState* GS=GetPGGameState()){ GS->SetMatchPhase(EPGMultiplayerMatchPhase::InProgress); GS->SetMatchTimeRemaining(MatchTimeSeconds); GS->ResetTeamScores(); } }
+void APGMultiplayerGameMode::EndMatchRound(){ if(APGMultiplayerGameState* GS=GetPGGameState()){ GS->SetMatchPhase(EPGMultiplayerMatchPhase::PostMatch); GS->SetMatchTimeRemaining(0.0f); } }
+void APGMultiplayerGameMode::NotifyPlayerKilled(AController* KillerController, AController* VictimController)
+{
+	APGMultiplayerPlayerState* KillerState = GetPGPlayerStateFromController(KillerController);
+	APGMultiplayerPlayerState* VictimState = GetPGPlayerStateFromController(VictimController);
+	if (VictimState){ VictimState->AddDeath(1); }
+	if (!KillerState || KillerState == VictimState || !VictimState){ return; }
+	const bool bSameTeam = KillerState->GetPlayerTeam() == VictimState->GetPlayerTeam() && KillerState->GetPlayerTeam() != EPGTeam::Neutral;
+	if (bSameTeam && bFriendlyFireCountsAsPenalty){ KillerState->AddMatchScore(TeamKillScorePenalty); return; }
+	KillerState->AddKill(1); KillerState->AddMatchScore(KillScoreReward);
+	if (APGMultiplayerGameState* GS=GetPGGameState()){ GS->AddTeamScore(KillerState->GetPlayerTeam(), 1); }
+}
+int32 APGMultiplayerGameMode::GetTeamPlayerCount(EPGTeam Team) const
+{
+	int32 Count=0; if(!GameState){ return Count; }
+	for(APlayerState* PS: GameState->PlayerArray){ if(const APGMultiplayerPlayerState* PGPS=Cast<APGMultiplayerPlayerState>(PS)){ if(PGPS->GetPlayerTeam()==Team){ Count++; } } }
+	return Count;
+}
+void APGMultiplayerGameMode::AssignTeamToPlayer(APlayerController* PlayerController){ if(APGMultiplayerPlayerState* PS=GetPGPlayerStateFromController(PlayerController)){ PS->SetPlayerTeam(ChooseBalancedTeam()); } }
+EPGTeam APGMultiplayerGameMode::ChooseBalancedTeam() const{ return GetTeamPlayerCount(EPGTeam::TeamOne) <= GetTeamPlayerCount(EPGTeam::TeamTwo) ? EPGTeam::TeamOne : EPGTeam::TeamTwo; }
+APGMultiplayerGameState* APGMultiplayerGameMode::GetPGGameState() const{ return GetGameState<APGMultiplayerGameState>(); }
+APGMultiplayerPlayerState* APGMultiplayerGameMode::GetPGPlayerStateFromController(AController* Controller) const{ return Controller ? Controller->GetPlayerState<APGMultiplayerPlayerState>() : nullptr; }
