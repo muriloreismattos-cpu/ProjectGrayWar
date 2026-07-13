@@ -49,6 +49,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Combat")
 	bool IsPlayerAlive() const;
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Combat")
+	void SetRespawnState(float NewRespawnTimeRemaining);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Combat")
+	float GetReplicatedRespawnTimeRemaining() const;
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
 	int32 GetKills() const;
@@ -92,6 +97,8 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedAlive, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
 	bool bReplicatedAlive;
+	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRespawnTimeRemaining, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
+	float ReplicatedRespawnTimeRemaining;
 
 	UFUNCTION()
 	void OnRep_PlayerTeam();
@@ -111,4 +118,6 @@ protected:
 
 	UFUNCTION()
 	void OnRep_ReplicatedAlive();
+	UFUNCTION()
+	void OnRep_ReplicatedRespawnTimeRemaining();
 };

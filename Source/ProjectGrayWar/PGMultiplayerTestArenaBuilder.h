@@ -10,6 +10,7 @@
 class UTextRenderComponent;
 class APGTeamSpawnPoint;
 class APGTDMRoundStatusController;
+class APGTDMRespawnStatusController;
 class APGTDMScoreTestPad;
 class APGTDMCombatFeedController;
 
@@ -48,6 +49,8 @@ protected:
 	bool bSpawnDebugScoreboard;
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
 	bool bSpawnTDMRoundStatus;
+	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
+	bool bSpawnTDMRespawnStatus;
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
 	bool bSpawnTDMModeInfo;

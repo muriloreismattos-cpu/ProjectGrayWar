@@ -11,6 +11,7 @@ APGMultiplayerPlayerState::APGMultiplayerPlayerState()
 	ReplicatedHealth = 100.0f;
 	ReplicatedMaxHealth = 100.0f;
 	bReplicatedAlive = true;
+	ReplicatedRespawnTimeRemaining = 0.0f;
 	SetReplicates(true);
 }
 
@@ -25,6 +26,7 @@ void APGMultiplayerPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedHealth);
 	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedMaxHealth);
 	DOREPLIFETIME(APGMultiplayerPlayerState, bReplicatedAlive);
+	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedRespawnTimeRemaining);
 }
 
 void APGMultiplayerPlayerState::SetPlayerTeam(EPGTeam NewTeam){ PlayerTeam = NewTeam; }
@@ -34,12 +36,16 @@ void APGMultiplayerPlayerState::AddDeath(int32 Amount){ Deaths += FMath::Max(0, 
 void APGMultiplayerPlayerState::AddAssist(int32 Amount){ Assists += FMath::Max(0, Amount); }
 void APGMultiplayerPlayerState::AddMatchScore(int32 Amount){ MatchScore += Amount; }
 void APGMultiplayerPlayerState::ResetMatchStats(){ Kills = 0; Deaths = 0; Assists = 0; MatchScore = 0;
+	// PG reset respawn countdown for new match
+	ReplicatedRespawnTimeRemaining = 0.0f;
 	// Reset combat state for new round
 	ReplicatedHealth = ReplicatedMaxHealth > 0.0f ? ReplicatedMaxHealth : 100.0f;
 	bReplicatedAlive = true;
+	ReplicatedRespawnTimeRemaining = 0.0f;
 	ReplicatedHealth = 100.0f;
 	ReplicatedMaxHealth = 100.0f;
-	bReplicatedAlive = true; }
+	bReplicatedAlive = true;
+	ReplicatedRespawnTimeRemaining = 0.0f; }
 void APGMultiplayerPlayerState::SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive)
 {
 	ReplicatedMaxHealth = FMath::Max(1.0f, NewMaxHealth);
@@ -70,6 +76,15 @@ float APGMultiplayerPlayerState::GetReplicatedHealth01() const
 bool APGMultiplayerPlayerState::IsPlayerAlive() const
 {
 	return bReplicatedAlive;
+}
+void APGMultiplayerPlayerState::SetRespawnState(float NewRespawnTimeRemaining)
+{
+	ReplicatedRespawnTimeRemaining = FMath::Max(0.0f, NewRespawnTimeRemaining);
+}
+
+float APGMultiplayerPlayerState::GetReplicatedRespawnTimeRemaining() const
+{
+	return ReplicatedRespawnTimeRemaining;
 }
 int32 APGMultiplayerPlayerState::GetKills() const{ return Kills; }
 int32 APGMultiplayerPlayerState::GetDeaths() const{ return Deaths; }
@@ -111,5 +126,9 @@ void APGMultiplayerPlayerState::OnRep_ReplicatedMaxHealth()
 }
 
 void APGMultiplayerPlayerState::OnRep_ReplicatedAlive()
+{
+}
+
+void APGMultiplayerPlayerState::OnRep_ReplicatedRespawnTimeRemaining()
 {
 }
