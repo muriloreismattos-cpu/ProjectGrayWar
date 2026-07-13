@@ -35,6 +35,20 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	void ResetMatchStats();
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Combat")
+	void SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Combat")
+	float GetReplicatedHealth() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Combat")
+	float GetReplicatedMaxHealth() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Combat")
+	float GetReplicatedHealth01() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Combat")
+	bool IsPlayerAlive() const;
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
 	int32 GetKills() const;
@@ -70,6 +84,15 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_MatchScore, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
 	int32 MatchScore;
 
+	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedHealth, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
+	float ReplicatedHealth;
+
+	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedMaxHealth, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
+	float ReplicatedMaxHealth;
+
+	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedAlive, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
+	bool bReplicatedAlive;
+
 	UFUNCTION()
 	void OnRep_PlayerTeam();
 	UFUNCTION()
@@ -80,4 +103,12 @@ protected:
 	void OnRep_Assists();
 	UFUNCTION()
 	void OnRep_MatchScore();
+	UFUNCTION()
+	void OnRep_ReplicatedHealth();
+
+	UFUNCTION()
+	void OnRep_ReplicatedMaxHealth();
+
+	UFUNCTION()
+	void OnRep_ReplicatedAlive();
 };

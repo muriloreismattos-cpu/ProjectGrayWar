@@ -8,6 +8,9 @@ APGMultiplayerPlayerState::APGMultiplayerPlayerState()
 	Deaths = 0;
 	Assists = 0;
 	MatchScore = 0;
+	ReplicatedHealth = 100.0f;
+	ReplicatedMaxHealth = 100.0f;
+	bReplicatedAlive = true;
 	SetReplicates(true);
 }
 
@@ -19,6 +22,9 @@ void APGMultiplayerPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME(APGMultiplayerPlayerState, Deaths);
 	DOREPLIFETIME(APGMultiplayerPlayerState, Assists);
 	DOREPLIFETIME(APGMultiplayerPlayerState, MatchScore);
+	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedHealth);
+	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedMaxHealth);
+	DOREPLIFETIME(APGMultiplayerPlayerState, bReplicatedAlive);
 }
 
 void APGMultiplayerPlayerState::SetPlayerTeam(EPGTeam NewTeam){ PlayerTeam = NewTeam; }
@@ -27,7 +33,44 @@ void APGMultiplayerPlayerState::AddKill(int32 Amount){ Kills += FMath::Max(0, Am
 void APGMultiplayerPlayerState::AddDeath(int32 Amount){ Deaths += FMath::Max(0, Amount); }
 void APGMultiplayerPlayerState::AddAssist(int32 Amount){ Assists += FMath::Max(0, Amount); }
 void APGMultiplayerPlayerState::AddMatchScore(int32 Amount){ MatchScore += Amount; }
-void APGMultiplayerPlayerState::ResetMatchStats(){ Kills = 0; Deaths = 0; Assists = 0; MatchScore = 0; }
+void APGMultiplayerPlayerState::ResetMatchStats(){ Kills = 0; Deaths = 0; Assists = 0; MatchScore = 0;
+	// Reset combat state for new round
+	ReplicatedHealth = ReplicatedMaxHealth > 0.0f ? ReplicatedMaxHealth : 100.0f;
+	bReplicatedAlive = true;
+	ReplicatedHealth = 100.0f;
+	ReplicatedMaxHealth = 100.0f;
+	bReplicatedAlive = true; }
+void APGMultiplayerPlayerState::SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive)
+{
+	ReplicatedMaxHealth = FMath::Max(1.0f, NewMaxHealth);
+	ReplicatedHealth = FMath::Clamp(NewHealth, 0.0f, ReplicatedMaxHealth);
+	bReplicatedAlive = bNewAlive && ReplicatedHealth > 0.0f;
+}
+
+float APGMultiplayerPlayerState::GetReplicatedHealth() const
+{
+	return ReplicatedHealth;
+}
+
+float APGMultiplayerPlayerState::GetReplicatedMaxHealth() const
+{
+	return ReplicatedMaxHealth;
+}
+
+float APGMultiplayerPlayerState::GetReplicatedHealth01() const
+{
+	if (ReplicatedMaxHealth <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	return FMath::Clamp(ReplicatedHealth / ReplicatedMaxHealth, 0.0f, 1.0f);
+}
+
+bool APGMultiplayerPlayerState::IsPlayerAlive() const
+{
+	return bReplicatedAlive;
+}
 int32 APGMultiplayerPlayerState::GetKills() const{ return Kills; }
 int32 APGMultiplayerPlayerState::GetDeaths() const{ return Deaths; }
 int32 APGMultiplayerPlayerState::GetAssists() const{ return Assists; }
@@ -58,3 +101,15 @@ void APGMultiplayerPlayerState::OnRep_Kills(){}
 void APGMultiplayerPlayerState::OnRep_Deaths(){}
 void APGMultiplayerPlayerState::OnRep_Assists(){}
 void APGMultiplayerPlayerState::OnRep_MatchScore(){}
+
+void APGMultiplayerPlayerState::OnRep_ReplicatedHealth()
+{
+}
+
+void APGMultiplayerPlayerState::OnRep_ReplicatedMaxHealth()
+{
+}
+
+void APGMultiplayerPlayerState::OnRep_ReplicatedAlive()
+{
+}
