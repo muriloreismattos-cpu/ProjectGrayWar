@@ -45,6 +45,9 @@ protected:
 	bool bSpawnDebugScoreboard;
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
+	bool bSpawnTDMModeInfo;
+
+	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
 	float ArenaScale;
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")

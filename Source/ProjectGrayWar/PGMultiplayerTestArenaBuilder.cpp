@@ -2,6 +2,7 @@
 
 #include "PGMultiplayerScoreboardDebugController.h"
 #include "PGTeamSpawnPoint.h"
+#include "PGTDMModeInfoController.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -19,6 +20,7 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnBlockout = true;
 	bSpawnTeamSpawns = true;
 	bSpawnDebugScoreboard = true;
+	bSpawnTDMModeInfo = true;
 	ArenaScale = 1.0f;
 	TeamSpawnPointClass = APGTeamSpawnPoint::StaticClass();
 	bHasBuilt = false;
@@ -127,12 +129,25 @@ void APGMultiplayerTestArenaBuilder::BuildDebugSystems()
 	SpawnParams.Owner = this;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-	GetWorld()->SpawnActor<APGMultiplayerScoreboardDebugController>(
-		APGMultiplayerScoreboardDebugController::StaticClass(),
-		ToWorld(FVector(0.0f, -1080.0f, 260.0f)),
-		GetYawRotation(0.0f),
-		SpawnParams
-	);
+	if (bSpawnDebugScoreboard)
+	{
+		GetWorld()->SpawnActor<APGMultiplayerScoreboardDebugController>(
+			APGMultiplayerScoreboardDebugController::StaticClass(),
+			ToWorld(FVector(0.0f, -1080.0f, 260.0f)),
+			GetYawRotation(0.0f),
+			SpawnParams
+		);
+	}
+
+	if (bSpawnTDMModeInfo)
+	{
+		GetWorld()->SpawnActor<APGTDMModeInfoController>(
+			APGTDMModeInfoController::StaticClass(),
+			ToWorld(FVector(0.0f, 1080.0f, 260.0f)),
+			GetYawRotation(180.0f),
+			SpawnParams
+		);
+	}
 }
 
 void APGMultiplayerTestArenaBuilder::SpawnBlock(const FString& Name, const FVector& Location, const FVector& Scale)

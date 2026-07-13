@@ -8,7 +8,6 @@
 
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
-#include "TimerManager.h"
 
 APGMultiplayerGameMode::APGMultiplayerGameMode()
 {
@@ -19,7 +18,9 @@ APGMultiplayerGameMode::APGMultiplayerGameMode()
 
 	WarmupTimeSeconds = 10.0f;
 	MatchTimeSeconds = 600.0f;
+	MatchTimerTickInterval = 1.0f;
 
+	TeamScoreLimit = 0;
 	KillScoreReward = 100;
 	AssistScoreReward = 50;
 	TeamKillScorePenalty = -100;
@@ -27,6 +28,7 @@ APGMultiplayerGameMode::APGMultiplayerGameMode()
 	bAutoAssignTeams = true;
 	bFriendlyFireCountsAsPenalty = true;
 	bUseTeamSpawnPoints = true;
+	bAutoStartMatchAfterWarmup = true;
 }
 
 void APGMultiplayerGameMode::BeginPlay()
@@ -86,6 +88,9 @@ AActor* APGMultiplayerGameMode::ChoosePlayerStart_Implementation(AController* Pl
 
 void APGMultiplayerGameMode::StartWarmup()
 {
+	GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
+	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::Warmup);
@@ -93,11 +98,34 @@ void APGMultiplayerGameMode::StartWarmup()
 		PGGameState->ResetTeamScores();
 	}
 
+	ResetAllPlayerMatchStats();
+
+	if (bAutoStartMatchAfterWarmup)
+	{
+		if (WarmupTimeSeconds <= 0.0f)
+		{
+			StartMatchRound();
+		}
+		else
+		{
+			GetWorldTimerManager().SetTimer(
+				WarmupTimerHandle,
+				this,
+				&APGMultiplayerGameMode::StartMatchRound,
+				WarmupTimeSeconds,
+				false
+			);
+		}
+	}
+
 	UE_LOG(LogTemp, Warning, TEXT("Multiplayer warmup started"));
 }
 
 void APGMultiplayerGameMode::StartMatchRound()
 {
+	GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
+	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::InProgress);
@@ -105,22 +133,52 @@ void APGMultiplayerGameMode::StartMatchRound()
 		PGGameState->ResetTeamScores();
 	}
 
+	ResetAllPlayerMatchStats();
+
+	if (MatchTimeSeconds > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(
+			MatchTimerHandle,
+			this,
+			&APGMultiplayerGameMode::TickMatchTimer,
+			MatchTimerTickInterval,
+			true
+		);
+	}
+
 	UE_LOG(LogTemp, Warning, TEXT("Multiplayer match round started"));
 }
 
 void APGMultiplayerGameMode::EndMatchRound()
 {
+	GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
+	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::PostMatch);
 		PGGameState->SetMatchTimeRemaining(0.0f);
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Multiplayer match round ended"));
+	const EPGTeam WinningTeam = GetWinningTeam();
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Multiplayer match round ended | Winner: %d"),
+		static_cast<int32>(WinningTeam)
+	);
 }
 
 void APGMultiplayerGameMode::NotifyPlayerKilled(AController* KillerController, AController* VictimController)
 {
+	APGMultiplayerGameState* PGGameState = GetPGGameState();
+
+	if (PGGameState && PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::InProgress)
+	{
+		return;
+	}
+
 	APGMultiplayerPlayerState* KillerState = GetPGPlayerStateFromController(KillerController);
 	APGMultiplayerPlayerState* VictimState = GetPGPlayerStateFromController(VictimController);
 
@@ -146,10 +204,12 @@ void APGMultiplayerGameMode::NotifyPlayerKilled(AController* KillerController, A
 	KillerState->AddKill(1);
 	KillerState->AddMatchScore(KillScoreReward);
 
-	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
+	if (PGGameState)
 	{
 		PGGameState->AddTeamScore(KillerState->GetPlayerTeam(), 1);
 	}
+
+	CheckScoreLimit();
 }
 
 int32 APGMultiplayerGameMode::GetTeamPlayerCount(EPGTeam Team) const
@@ -173,6 +233,11 @@ int32 APGMultiplayerGameMode::GetTeamPlayerCount(EPGTeam Team) const
 	}
 
 	return Count;
+}
+
+int32 APGMultiplayerGameMode::GetTeamScoreLimit() const
+{
+	return TeamScoreLimit;
 }
 
 void APGMultiplayerGameMode::AssignTeamToPlayer(APlayerController* PlayerController)
@@ -242,6 +307,101 @@ AActor* APGMultiplayerGameMode::FindBestTeamSpawn(AController* Player) const
 	}
 
 	return FirstAnySpawn;
+}
+
+void APGMultiplayerGameMode::TickMatchTimer()
+{
+	APGMultiplayerGameState* PGGameState = GetPGGameState();
+
+	if (!PGGameState || PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::InProgress)
+	{
+		return;
+	}
+
+	const float NewTimeRemaining = PGGameState->GetMatchTimeRemaining() - MatchTimerTickInterval;
+	PGGameState->SetMatchTimeRemaining(NewTimeRemaining);
+
+	if (NewTimeRemaining <= 0.0f)
+	{
+		EndMatchRound();
+	}
+}
+
+void APGMultiplayerGameMode::ResetAllPlayerMatchStats()
+{
+	if (!GameState)
+	{
+		return;
+	}
+
+	for (APlayerState* BasePlayerState : GameState->PlayerArray)
+	{
+		if (APGMultiplayerPlayerState* PGPlayerState = Cast<APGMultiplayerPlayerState>(BasePlayerState))
+		{
+			PGPlayerState->ResetMatchStats();
+		}
+	}
+}
+
+void APGMultiplayerGameMode::CheckScoreLimit()
+{
+	if (TeamScoreLimit <= 0)
+	{
+		return;
+	}
+
+	APGMultiplayerGameState* PGGameState = GetPGGameState();
+
+	if (!PGGameState)
+	{
+		return;
+	}
+
+	if (PGGameState->GetTeamScore(EPGTeam::TeamOne) >= TeamScoreLimit)
+	{
+		HandleScoreLimitReached(EPGTeam::TeamOne);
+	}
+	else if (PGGameState->GetTeamScore(EPGTeam::TeamTwo) >= TeamScoreLimit)
+	{
+		HandleScoreLimitReached(EPGTeam::TeamTwo);
+	}
+}
+
+void APGMultiplayerGameMode::HandleScoreLimitReached(EPGTeam WinningTeam)
+{
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("Score limit reached | WinningTeam: %d"),
+		static_cast<int32>(WinningTeam)
+	);
+
+	EndMatchRound();
+}
+
+EPGTeam APGMultiplayerGameMode::GetWinningTeam() const
+{
+	const APGMultiplayerGameState* PGGameState = GetWorld() ? GetWorld()->GetGameState<APGMultiplayerGameState>() : nullptr;
+
+	if (!PGGameState)
+	{
+		return EPGTeam::Neutral;
+	}
+
+	const int32 TeamOneScore = PGGameState->GetTeamScore(EPGTeam::TeamOne);
+	const int32 TeamTwoScore = PGGameState->GetTeamScore(EPGTeam::TeamTwo);
+
+	if (TeamOneScore > TeamTwoScore)
+	{
+		return EPGTeam::TeamOne;
+	}
+
+	if (TeamTwoScore > TeamOneScore)
+	{
+		return EPGTeam::TeamTwo;
+	}
+
+	return EPGTeam::Neutral;
 }
 
 APGMultiplayerGameState* APGMultiplayerGameMode::GetPGGameState() const

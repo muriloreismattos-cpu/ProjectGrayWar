@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "TimerManager.h"
 
 #include "PGMultiplayerTypes.h"
 
@@ -25,19 +26,22 @@ public:
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
-	void StartWarmup();
+	virtual void StartWarmup();
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
-	void StartMatchRound();
+	virtual void StartMatchRound();
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
-	void EndMatchRound();
+	virtual void EndMatchRound();
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
-	void NotifyPlayerKilled(AController* KillerController, AController* VictimController);
+	virtual void NotifyPlayerKilled(AController* KillerController, AController* VictimController);
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
 	int32 GetTeamPlayerCount(EPGTeam Team) const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
+	int32 GetTeamScoreLimit() const;
 
 protected:
 
@@ -46,6 +50,12 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	float MatchTimeSeconds;
+
+	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
+	float MatchTimerTickInterval;
+
+	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
+	int32 TeamScoreLimit;
 
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	int32 KillScoreReward;
@@ -65,12 +75,22 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
 	bool bUseTeamSpawnPoints;
 
+	UPROPERTY(EditAnywhere, Category = "ProjectGrayWar|Multiplayer")
+	bool bAutoStartMatchAfterWarmup;
+
+	FTimerHandle WarmupTimerHandle;
 	FTimerHandle MatchTimerHandle;
 
 	void AssignTeamToPlayer(APlayerController* PlayerController);
 	EPGTeam ChooseBalancedTeam() const;
 
 	AActor* FindBestTeamSpawn(AController* Player) const;
+
+	void TickMatchTimer();
+	void ResetAllPlayerMatchStats();
+	void CheckScoreLimit();
+	void HandleScoreLimitReached(EPGTeam WinningTeam);
+	EPGTeam GetWinningTeam() const;
 
 	APGMultiplayerGameState* GetPGGameState() const;
 	APGMultiplayerPlayerState* GetPGPlayerStateFromController(AController* Controller) const;
