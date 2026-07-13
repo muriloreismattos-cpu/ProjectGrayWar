@@ -8,6 +8,8 @@ APGMultiplayerGameState::APGMultiplayerGameState()
 	MatchTimeRemaining = 0.0f;
 	TeamOneScore = 0;
 	TeamTwoScore = 0;
+	RoundNumber = 0;
+	LastWinningTeam = EPGTeam::Neutral;
 	SetReplicates(true);
 }
 
@@ -18,6 +20,8 @@ void APGMultiplayerGameState::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(APGMultiplayerGameState, MatchTimeRemaining);
 	DOREPLIFETIME(APGMultiplayerGameState, TeamOneScore);
 	DOREPLIFETIME(APGMultiplayerGameState, TeamTwoScore);
+	DOREPLIFETIME(APGMultiplayerGameState, RoundNumber);
+	DOREPLIFETIME(APGMultiplayerGameState, LastWinningTeam);
 }
 
 void APGMultiplayerGameState::SetMatchPhase(EPGMultiplayerMatchPhase NewMatchPhase){ MatchPhase = NewMatchPhase; }
@@ -26,8 +30,31 @@ void APGMultiplayerGameState::SetMatchTimeRemaining(float NewTimeRemaining){ Mat
 float APGMultiplayerGameState::GetMatchTimeRemaining() const{ return MatchTimeRemaining; }
 void APGMultiplayerGameState::AddTeamScore(EPGTeam Team, int32 Amount){ if(Team==EPGTeam::TeamOne){TeamOneScore+=Amount;} else if(Team==EPGTeam::TeamTwo){TeamTwoScore+=Amount;} }
 int32 APGMultiplayerGameState::GetTeamScore(EPGTeam Team) const{ if(Team==EPGTeam::TeamOne){return TeamOneScore;} if(Team==EPGTeam::TeamTwo){return TeamTwoScore;} return 0; }
-void APGMultiplayerGameState::ResetTeamScores(){ TeamOneScore = 0; TeamTwoScore = 0; }
-TArray<FPGScoreboardEntry> APGMultiplayerGameState::BuildScoreboardEntries() const
+
+void APGMultiplayerGameState::SetRoundNumber(int32 NewRoundNumber)
+{
+	RoundNumber = FMath::Max(0, NewRoundNumber);
+}
+
+int32 APGMultiplayerGameState::GetRoundNumber() const
+{
+	return RoundNumber;
+}
+
+void APGMultiplayerGameState::SetLastWinningTeam(EPGTeam NewWinningTeam)
+{
+	LastWinningTeam = NewWinningTeam;
+}
+
+EPGTeam APGMultiplayerGameState::GetLastWinningTeam() const
+{
+	return LastWinningTeam;
+}
+void APGMultiplayerGameState::ResetTeamScores()
+{
+	TeamOneScore = 0;
+	TeamTwoScore = 0;
+}TArray<FPGScoreboardEntry> APGMultiplayerGameState::BuildScoreboardEntries() const
 {
 	TArray<FPGScoreboardEntry> Entries;
 	for (APlayerState* BasePlayerState : PlayerArray)
@@ -48,3 +75,6 @@ void APGMultiplayerGameState::OnRep_MatchPhase(){}
 void APGMultiplayerGameState::OnRep_MatchTimeRemaining(){}
 void APGMultiplayerGameState::OnRep_TeamOneScore(){}
 void APGMultiplayerGameState::OnRep_TeamTwoScore(){}
+
+void APGMultiplayerGameState::OnRep_RoundNumber(){}
+void APGMultiplayerGameState::OnRep_LastWinningTeam(){}

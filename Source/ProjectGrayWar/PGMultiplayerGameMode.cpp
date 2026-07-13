@@ -100,7 +100,18 @@ void APGMultiplayerGameMode::StartWarmup()
 
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
+		const bool bShouldAdvanceRound =
+			PGGameState->GetRoundNumber() <= 0 ||
+			PGGameState->GetMatchPhase() == EPGMultiplayerMatchPhase::PostMatch;
+
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::Warmup);
+
+		// PG round number advance
+		if (bShouldAdvanceRound)
+		{
+			PGGameState->SetRoundNumber(PGGameState->GetRoundNumber() + 1);
+			PGGameState->SetLastWinningTeam(EPGTeam::Neutral);
+		}
 		PGGameState->SetMatchTimeRemaining(WarmupTimeSeconds);
 		PGGameState->ResetTeamScores();
 	}
@@ -172,6 +183,8 @@ void APGMultiplayerGameMode::EndMatchRound()
 	{
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::PostMatch);
 		PGGameState->SetMatchTimeRemaining(PostMatchTimeSeconds);
+		// PG replicated last winning team
+		PGGameState->SetLastWinningTeam(WinningTeam);
 	}
 
 	// PG postmatch auto restart loop

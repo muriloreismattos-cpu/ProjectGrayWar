@@ -30,6 +30,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	void ResetTeamScores();
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
+	void SetRoundNumber(int32 NewRoundNumber);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
+	int32 GetRoundNumber() const;
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
+	void SetLastWinningTeam(EPGTeam NewWinningTeam);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
+	EPGTeam GetLastWinningTeam() const;
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	TArray<FPGScoreboardEntry> BuildScoreboardEntries() const;
 
 protected:
@@ -41,9 +52,16 @@ protected:
 	int32 TeamOneScore;
 	UPROPERTY(ReplicatedUsing = OnRep_TeamTwoScore, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
 	int32 TeamTwoScore;
+	UPROPERTY(ReplicatedUsing = OnRep_RoundNumber, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
+	int32 RoundNumber;
+
+	UPROPERTY(ReplicatedUsing = OnRep_LastWinningTeam, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
+	EPGTeam LastWinningTeam;
 
 	UFUNCTION() void OnRep_MatchPhase();
 	UFUNCTION() void OnRep_MatchTimeRemaining();
 	UFUNCTION() void OnRep_TeamOneScore();
 	UFUNCTION() void OnRep_TeamTwoScore();
+	UFUNCTION() void OnRep_RoundNumber();
+	UFUNCTION() void OnRep_LastWinningTeam();
 };

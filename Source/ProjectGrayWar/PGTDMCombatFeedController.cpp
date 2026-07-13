@@ -286,5 +286,21 @@ FString APGTDMCombatFeedController::BuildPhaseLine() const
 		return FString::Printf(TEXT("MATCH LIVE %.0fs"), PGGameState->GetMatchTimeRemaining());
 	}
 
-	return FString::Printf(TEXT("POST MATCH %.0fs"), PGGameState->GetMatchTimeRemaining());
+	FString WinnerLabel = TEXT("TIE");
+
+	if (PGGameState->GetLastWinningTeam() == EPGTeam::TeamOne)
+	{
+		WinnerLabel = TEXT("T1 WINS");
+	}
+	else if (PGGameState->GetLastWinningTeam() == EPGTeam::TeamTwo)
+	{
+		WinnerLabel = TEXT("T2 WINS");
+	}
+
+	return FString::Printf(
+		TEXT("ROUND %d | POST MATCH %.0fs | %s"),
+		PGGameState->GetRoundNumber(),
+		PGGameState->GetMatchTimeRemaining(),
+		*WinnerLabel
+	);
 }
