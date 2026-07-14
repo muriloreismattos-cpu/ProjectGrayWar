@@ -5,6 +5,7 @@
 
 #include "PGMultiplayerTypes.h"
 
+class APGTDMClassInfoBoard;
 #include "PGMultiplayerTestArenaBuilder.generated.h"
 
 class UTextRenderComponent;
@@ -77,6 +78,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena|Loadouts")
 	TSubclassOf<APGTDMLoadoutSelectPad> LoadoutSelectPadClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Loadout")
+	bool bSpawnTDMClassInfoBoard;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Loadout")
+	TSubclassOf<APGTDMClassInfoBoard> TDMClassInfoBoardClass;
 
 	bool bHasBuilt;
 
@@ -85,6 +91,7 @@ protected:
 	void BuildTeamSpawns();
 	void BuildDebugSystems();
 	void BuildLoadoutPads();
+	void BuildTDMClassInfoBoard();
 	void BuildScoreTestPads();
 
 	void SpawnBlock(const FString& Name, const FVector& Location, const FVector& Scale);

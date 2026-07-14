@@ -1,4 +1,5 @@
 #include "PGMultiplayerTestArenaBuilder.h"
+#include "PGTDMClassInfoBoard.h"
 
 #include "PGMultiplayerGameMode.h"
 #include "PGMultiplayerScoreboardDebugController.h"
@@ -38,6 +39,9 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	TeamSpawnPointClass = APGTeamSpawnPoint::StaticClass();
 	// PG TDM loadout select pads
 	bSpawnLoadoutPads = true;
+	// PG TDM class info board defaults
+	bSpawnTDMClassInfoBoard = true;
+	TDMClassInfoBoardClass = APGTDMClassInfoBoard::StaticClass();
 	LoadoutSelectPadClass = APGTDMLoadoutSelectPad::StaticClass();
 	bHasBuilt = false;
 
@@ -93,6 +97,11 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 	{
 		// PG TDM loadout pads build call
 		BuildLoadoutPads();
+	if (bSpawnTDMClassInfoBoard)
+	{
+		// PG TDM class info board build call
+		BuildTDMClassInfoBoard();
+	}
 	}
 
 		if (APGMultiplayerGameMode* MultiplayerGameMode = GetWorld()->GetAuthGameMode<APGMultiplayerGameMode>())
@@ -382,3 +391,44 @@ FRotator APGMultiplayerTestArenaBuilder::GetYawRotation(float YawDegrees) const
 {
 	return FRotator(0.0f, GetActorRotation().Yaw + YawDegrees, 0.0f);
 }
+
+
+void APGMultiplayerTestArenaBuilder::BuildTDMClassInfoBoard()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	TSubclassOf<APGTDMClassInfoBoard> ClassToSpawn = TDMClassInfoBoardClass;
+
+	if (!ClassToSpawn)
+	{
+		ClassToSpawn = APGTDMClassInfoBoard::StaticClass();
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	const FVector BoardLocation = ToWorld(FVector(0.0f, -1325.0f, 18.0f));
+	const FRotator BoardRotation = GetYawRotation(0.0f);
+
+	APGTDMClassInfoBoard* Board = GetWorld()->SpawnActor<APGTDMClassInfoBoard>(
+		ClassToSpawn,
+		BoardLocation,
+		BoardRotation,
+		SpawnParams
+	);
+
+#if WITH_EDITOR
+	if (Board)
+	{
+		Board->SetActorLabel(TEXT("PG_TDM_Class_Info_Board"));
+	}
+#endif
+
+	// PG TDM class info board spawned
+}
+// PG TDM class info board inline implementation include
+#include "PGTDMClassInfoBoard.inl"
