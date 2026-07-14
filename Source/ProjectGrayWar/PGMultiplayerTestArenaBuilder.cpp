@@ -24,6 +24,11 @@
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
 
+
+// PG COD direction note: arena is temporary test lab.
+// Final goal is classic multiplayer FPS: menu, create class, weapon categories,
+// perks, streaks, map rotation, clean readable maps, and COD-like TDM pacing.
+// Prototype helper boards/route markers are disabled by default to avoid visual clutter.
 APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -45,17 +50,17 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	// PG TDM loadout select pads
 	bSpawnLoadoutPads = true;
 	// PG TDM class info board defaults
-	bSpawnTDMClassInfoBoard = true;
+	bSpawnTDMClassInfoBoard = false; // PG COD direction: disable prototype visual clutter by default
 	// PG TDM arena signs defaults
-	bSpawnTDMArenaDirectionSigns = true;
+	bSpawnTDMArenaDirectionSigns = false; // PG COD direction: disable prototype visual clutter by default
 	// PG TDM spawn zone marker defaults
-	bSpawnTDMSpawnZoneMarkers = true;
+	bSpawnTDMSpawnZoneMarkers = false; // PG COD direction: disable prototype visual clutter by default
 	// PG TDM lane route marker defaults
-	bSpawnTDMLaneRouteMarkers = true;
+	bSpawnTDMLaneRouteMarkers = false; // PG COD direction: disable prototype visual clutter by default
 	// PG TDM match rules board defaults
-	bSpawnTDMMatchRulesBoard = true;
+	bSpawnTDMMatchRulesBoard = false; // PG COD direction: disable prototype visual clutter by default
 	// PG TDM live score tower defaults
-	bSpawnTDMLiveScoreTower = true;
+	bSpawnTDMLiveScoreTower = false; // PG COD direction: disable prototype visual clutter by default
 	TDMLiveScoreTowerClass = APGTDMLiveScoreTower::StaticClass();
 	TDMMatchRulesBoardClass = APGTDMMatchRulesBoard::StaticClass();
 	TDMLaneRouteMarkerClass = APGTDMLaneRouteMarker::StaticClass();

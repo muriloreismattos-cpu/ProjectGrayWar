@@ -51,6 +51,34 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Loadout")
 	FString GetLoadoutGameplaySummary() const;
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|CreateClass")
+	void SetCreateClassLoadout(const FPGCODCreateClassLoadout& NewLoadout);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FPGCODCreateClassLoadout GetCreateClassLoadout() const;
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|CreateClass")
+	void ResetCreateClassLoadoutToDefault();
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FString GetCreateClassSummary() const;
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|CreateClass")
+	void BuildDefaultCreateClassPresets();
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|CreateClass")
+	void SetActiveCreateClassIndex(int32 NewClassIndex);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	int32 GetActiveCreateClassIndex() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FPGCODCreateClassLoadout GetActiveCreateClassLoadout() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	TArray<FPGCODCreateClassLoadout> GetCreateClassPresets() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	TArray<FString> GetCreateClassNameList() const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Combat")
 	void SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive);
 
@@ -116,6 +144,13 @@ protected:
 	int32 BestKillStreak;
 	UPROPERTY(ReplicatedUsing = OnRep_SelectedLoadout, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Loadout")
 	EPGTDMLoadout SelectedLoadout;
+	UPROPERTY(ReplicatedUsing = OnRep_CreateClassLoadout, BlueprintReadOnly, Category = "ProjectGrayWar|COD|CreateClass")
+	FPGCODCreateClassLoadout CreateClassLoadout;
+	UPROPERTY(ReplicatedUsing = OnRep_CreateClassPresets, BlueprintReadOnly, Category = "ProjectGrayWar|COD|CreateClass")
+	TArray<FPGCODCreateClassLoadout> CreateClassPresets;
+
+	UPROPERTY(ReplicatedUsing = OnRep_ActiveCreateClassIndex, BlueprintReadOnly, Category = "ProjectGrayWar|COD|CreateClass")
+	int32 ActiveCreateClassIndex;
 
 	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedHealth, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
 	float ReplicatedHealth;
@@ -145,6 +180,13 @@ protected:
 	void OnRep_BestKillStreak();
 	UFUNCTION()
 	void OnRep_SelectedLoadout();
+	UFUNCTION()
+	void OnRep_CreateClassLoadout();
+	UFUNCTION()
+	void OnRep_CreateClassPresets();
+
+	UFUNCTION()
+	void OnRep_ActiveCreateClassIndex();
 	UFUNCTION()
 	void OnRep_ReplicatedHealth();
 

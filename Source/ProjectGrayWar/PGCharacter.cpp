@@ -82,7 +82,7 @@ APGCharacter::APGCharacter()
 	LastSlideTime = -999.0f;
 	DefaultBrakingFrictionFactor = 2.0f;
 	SlideDirection = FVector::ZeroVector;
-
+ 
 	// Look sensitivity tuning
 	LookSensitivity = 1.0f;
 	AimLookSensitivity = 0.55f;

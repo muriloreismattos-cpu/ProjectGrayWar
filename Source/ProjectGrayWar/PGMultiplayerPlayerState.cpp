@@ -11,6 +11,9 @@ APGMultiplayerPlayerState::APGMultiplayerPlayerState()
 	CurrentKillStreak = 0;
 	BestKillStreak = 0;
 	SelectedLoadout = EPGTDMLoadout::Assault;
+	CreateClassLoadout = FPGCODCreateClassLoadout();
+	ActiveCreateClassIndex = 0;
+	BuildDefaultCreateClassPresets();
 	ReplicatedHealth = 100.0f;
 	ReplicatedMaxHealth = 100.0f;
 	bReplicatedAlive = true;
@@ -29,6 +32,9 @@ void APGMultiplayerPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME(APGMultiplayerPlayerState, CurrentKillStreak);
 	DOREPLIFETIME(APGMultiplayerPlayerState, BestKillStreak);
 	DOREPLIFETIME(APGMultiplayerPlayerState, SelectedLoadout);
+	DOREPLIFETIME(APGMultiplayerPlayerState, CreateClassLoadout);
+	DOREPLIFETIME(APGMultiplayerPlayerState, CreateClassPresets);
+	DOREPLIFETIME(APGMultiplayerPlayerState, ActiveCreateClassIndex);
 	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedHealth);
 	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedMaxHealth);
 	DOREPLIFETIME(APGMultiplayerPlayerState, bReplicatedAlive);
@@ -121,6 +127,168 @@ FString APGMultiplayerPlayerState::GetLoadoutDisplayName() const
 		return TEXT("Unknown");
 	}
 }
+
+
+void APGMultiplayerPlayerState::BuildDefaultCreateClassPresets()
+{
+	CreateClassPresets.Empty();
+
+	FPGCODCreateClassLoadout AssaultClass;
+	AssaultClass.ClassName = TEXT("Assault");
+	AssaultClass.PrimaryWeapon = EPGCODPrimaryWeapon::AssaultRifle;
+	AssaultClass.SecondaryWeapon = EPGCODSecondaryWeapon::Pistol;
+	AssaultClass.Perk1 = EPGCODPerkSlot1::Lightweight;
+	AssaultClass.Perk2 = EPGCODPerkSlot2::Quickdraw;
+	AssaultClass.Perk3 = EPGCODPerkSlot3::Marathon;
+	AssaultClass.Lethal = EPGCODLethalEquipment::Frag;
+	AssaultClass.Tactical = EPGCODTacticalEquipment::Flashbang;
+	CreateClassPresets.Add(AssaultClass);
+
+	FPGCODCreateClassLoadout RusherClass;
+	RusherClass.ClassName = TEXT("Rusher");
+	RusherClass.PrimaryWeapon = EPGCODPrimaryWeapon::SMG;
+	RusherClass.SecondaryWeapon = EPGCODSecondaryWeapon::MachinePistol;
+	RusherClass.Perk1 = EPGCODPerkSlot1::Lightweight;
+	RusherClass.Perk2 = EPGCODPerkSlot2::Hardline;
+	RusherClass.Perk3 = EPGCODPerkSlot3::DeadSilence;
+	RusherClass.Lethal = EPGCODLethalEquipment::Semtex;
+	RusherClass.Tactical = EPGCODTacticalEquipment::Stun;
+	CreateClassPresets.Add(RusherClass);
+
+	FPGCODCreateClassLoadout MarksmanClass;
+	MarksmanClass.ClassName = TEXT("Marksman");
+	MarksmanClass.PrimaryWeapon = EPGCODPrimaryWeapon::MarksmanRifle;
+	MarksmanClass.SecondaryWeapon = EPGCODSecondaryWeapon::Pistol;
+	MarksmanClass.Perk1 = EPGCODPerkSlot1::Scavenger;
+	MarksmanClass.Perk2 = EPGCODPerkSlot2::ColdBlooded;
+	MarksmanClass.Perk3 = EPGCODPerkSlot3::TacticalMask;
+	MarksmanClass.Lethal = EPGCODLethalEquipment::Claymore;
+	MarksmanClass.Tactical = EPGCODTacticalEquipment::Smoke;
+	CreateClassPresets.Add(MarksmanClass);
+
+	FPGCODCreateClassLoadout SupportClass;
+	SupportClass.ClassName = TEXT("Support");
+	SupportClass.PrimaryWeapon = EPGCODPrimaryWeapon::LMG;
+	SupportClass.SecondaryWeapon = EPGCODSecondaryWeapon::Launcher;
+	SupportClass.Perk1 = EPGCODPerkSlot1::FlakJacket;
+	SupportClass.Perk2 = EPGCODPerkSlot2::Hardline;
+	SupportClass.Perk3 = EPGCODPerkSlot3::TacticalMask;
+	SupportClass.Lethal = EPGCODLethalEquipment::Frag;
+	SupportClass.Tactical = EPGCODTacticalEquipment::Smoke;
+	CreateClassPresets.Add(SupportClass);
+
+	FPGCODCreateClassLoadout SniperClass;
+	SniperClass.ClassName = TEXT("Sniper");
+	SniperClass.PrimaryWeapon = EPGCODPrimaryWeapon::SniperRifle;
+	SniperClass.SecondaryWeapon = EPGCODSecondaryWeapon::Pistol;
+	SniperClass.Perk1 = EPGCODPerkSlot1::Scavenger;
+	SniperClass.Perk2 = EPGCODPerkSlot2::ColdBlooded;
+	SniperClass.Perk3 = EPGCODPerkSlot3::DeadSilence;
+	SniperClass.Lethal = EPGCODLethalEquipment::Claymore;
+	SniperClass.Tactical = EPGCODTacticalEquipment::Flashbang;
+	CreateClassPresets.Add(SniperClass);
+
+	ActiveCreateClassIndex = FMath::Clamp(ActiveCreateClassIndex, 0, CreateClassPresets.Num() - 1);
+	CreateClassLoadout = CreateClassPresets.IsValidIndex(ActiveCreateClassIndex) ? CreateClassPresets[ActiveCreateClassIndex] : FPGCODCreateClassLoadout();
+
+	// PG COD default create class presets built
+}
+
+void APGMultiplayerPlayerState::SetActiveCreateClassIndex(int32 NewClassIndex)
+{
+	if (CreateClassPresets.Num() <= 0)
+	{
+		BuildDefaultCreateClassPresets();
+	}
+
+	ActiveCreateClassIndex = FMath::Clamp(NewClassIndex, 0, FMath::Max(0, CreateClassPresets.Num() - 1));
+
+	if (CreateClassPresets.IsValidIndex(ActiveCreateClassIndex))
+	{
+		CreateClassLoadout = CreateClassPresets[ActiveCreateClassIndex];
+	}
+
+	// PG COD active create class selected
+}
+
+int32 APGMultiplayerPlayerState::GetActiveCreateClassIndex() const
+{
+	return ActiveCreateClassIndex;
+}
+
+FPGCODCreateClassLoadout APGMultiplayerPlayerState::GetActiveCreateClassLoadout() const
+{
+	if (CreateClassPresets.IsValidIndex(ActiveCreateClassIndex))
+	{
+		return CreateClassPresets[ActiveCreateClassIndex];
+	}
+
+	return CreateClassLoadout;
+}
+
+TArray<FPGCODCreateClassLoadout> APGMultiplayerPlayerState::GetCreateClassPresets() const
+{
+	return CreateClassPresets;
+}
+
+TArray<FString> APGMultiplayerPlayerState::GetCreateClassNameList() const
+{
+	TArray<FString> Names;
+
+	for (const FPGCODCreateClassLoadout& Preset : CreateClassPresets)
+	{
+		Names.Add(Preset.ClassName);
+	}
+
+	return Names;
+}
+
+void APGMultiplayerPlayerState::OnRep_CreateClassPresets(){}
+void APGMultiplayerPlayerState::OnRep_ActiveCreateClassIndex(){}
+
+// PG COD create class presets helpers
+void APGMultiplayerPlayerState::SetCreateClassLoadout(const FPGCODCreateClassLoadout& NewLoadout)
+{
+	CreateClassLoadout = NewLoadout;
+
+	if (CreateClassLoadout.ClassName.IsEmpty())
+	{
+		CreateClassLoadout.ClassName = TEXT("Custom Class");
+	}
+
+	// PG COD create class loadout replicated
+}
+
+FPGCODCreateClassLoadout APGMultiplayerPlayerState::GetCreateClassLoadout() const
+{
+	return CreateClassLoadout;
+}
+
+void APGMultiplayerPlayerState::ResetCreateClassLoadoutToDefault()
+{
+	CreateClassLoadout = FPGCODCreateClassLoadout();
+	ActiveCreateClassIndex = 0;
+	BuildDefaultCreateClassPresets();
+
+	// PG COD create class loadout reset
+}
+
+FString APGMultiplayerPlayerState::GetCreateClassSummary() const
+{
+	return FString::Printf(
+		TEXT("%s | Primary %d | Secondary %d | Perks %d/%d/%d"),
+		*CreateClassLoadout.ClassName,
+		static_cast<int32>(CreateClassLoadout.PrimaryWeapon),
+		static_cast<int32>(CreateClassLoadout.SecondaryWeapon),
+		static_cast<int32>(CreateClassLoadout.Perk1),
+		static_cast<int32>(CreateClassLoadout.Perk2),
+		static_cast<int32>(CreateClassLoadout.Perk3)
+	);
+}
+
+void APGMultiplayerPlayerState::OnRep_CreateClassLoadout(){}
+
+// PG COD create class PlayerState helpers
 FPGScoreboardEntry APGMultiplayerPlayerState::BuildScoreboardEntry() const
 {
 	FPGScoreboardEntry Entry;
