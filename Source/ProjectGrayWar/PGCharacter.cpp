@@ -4193,6 +4193,12 @@ void APGCharacter::SetCrosshairVisible(bool bVisible)
 
 void APGCharacter::UpdateCrosshairVisibility()
 {
+	if (CrosshairWidget && bIsAiming)
+	{
+		// PG ADS hard crosshair gate
+		CrosshairWidget->SetVisibility(ESlateVisibility::Hidden);
+		return;
+	}
 	const bool bShouldShowCrosshair =
 		!bIsAiming &&
 		!bIsSprinting &&
