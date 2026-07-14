@@ -28,7 +28,6 @@ USTRUCT(BlueprintType)
 struct FPGWeaponConfig
 {
 	GENERATED_BODY()
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	FString WeaponName = TEXT("MP7");
 
@@ -253,7 +252,6 @@ UCLASS()
 class PROJECTGRAYWAR_API APGCharacter : public ACharacter
 {
 	GENERATED_BODY()
-
 public:
 
 	APGCharacter();
@@ -809,4 +807,32 @@ private:
 	// Lean feedback functions
 	void UpdateLean(float DeltaTime);
 	FVector GetLeanCameraOffset() const;
+
+public:
+	// Package52D clean HUD bridge.
+	// Read-only helpers for APGTDMPlayerHUD. They do not change gunplay, ADS, recoil, damage or replication.
+	int32 GetHUDCurrentAmmo() const { return CurrentAmmoInMagazine; }
+	int32 GetHUDReserveAmmo() const { return ReserveAmmo; }
+	FString GetHUDWeaponName() const
+	{
+		FString Name = CurrentWeaponConfig.WeaponName;
+		if (Name.IsEmpty() || Name.Contains(TEXT("Unnamed")))
+		{
+			return TEXT("MP7");
+		}
+		return Name;
+	}
+	int32 GetHUDWeaponSlotIndex() const { return CurrentWeaponSlotIndex; }
+	bool IsHUDFireModeAuto() const { return bCurrentWeaponAutomaticFire; }
+
+private:
+	// Package53C: set on death, consumed once after respawn/new life.
+	bool bPGAmmoResetPendingAfterDeath = false;
+
+	void PGResetAmmoForNewLife();
+
+public:
+	// Package53E: server-to-owning-client ammo sync after respawn.
+	UFUNCTION(Client, Reliable)
+	void ClientPGApplyAmmoResetForNewLife(int32 NewMagazineAmmo, int32 NewReserveAmmo);
 };

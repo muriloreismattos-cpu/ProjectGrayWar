@@ -4416,6 +4416,9 @@ void APGCharacter::InitializeAmmoHUD()
 
 void APGCharacter::UpdateAmmoHUD()
 {
+	// Package52 disabled legacy HUD overlay. Clean C++ HUD draws ammo/status now.
+	return;
+
 	if (AmmoText)
 	{
 		const FString WeaponNameString = CurrentWeaponConfig.WeaponName.IsEmpty()

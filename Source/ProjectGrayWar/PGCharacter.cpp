@@ -39,6 +39,7 @@
 #include "PGEnemyBot.h"
 #include "PGExplosiveBarrel.h"
 #include "PGDestructibleCover.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 
 
 // PG COD recoil policy note:
@@ -904,6 +905,19 @@ void APGCharacter::Tick(float DeltaTime)
 	}
 	}
 	Super::Tick(DeltaTime);
+	// Package53E local/client respawn ammo reset:
+	// Marks death locally and restores full ammo once this pawn is alive again.
+	// This runs on server and client, but only resets after a real death state was observed.
+	const bool bPGDeadForAmmoReset = bIsDead || CurrentHealth <= 0.0f;
+	if (bPGDeadForAmmoReset)
+	{
+		bPGAmmoResetPendingAfterDeath = true;
+	}
+	else if (bPGAmmoResetPendingAfterDeath)
+	{
+		bPGAmmoResetPendingAfterDeath = false;
+		PGResetAmmoForNewLife();
+	}
 
 	if (FirstPersonCamera)
 	{
@@ -3437,6 +3451,8 @@ void APGCharacter::Die()
 	}
 
 	bIsDead = true;
+	// Package53D death marker: restore full ammo once the next life starts.
+	bPGAmmoResetPendingAfterDeath = true;
 
 	// PG death combat state replication
 	PushCombatStateToPlayerState();
@@ -4634,51 +4650,29 @@ void APGCharacter::InitializeAmmoHUD()
 		UE_LOG(LogTemp, Error, TEXT("Failed to load WBP_AmmoHUD at /Game/UI/WBP_AmmoHUD.WBP_AmmoHUD_C"));
 	}
 }
-
 void APGCharacter::UpdateAmmoHUD()
 {
+	// Package52D Clean HUD:
+	// Do not update old UMG ammo widgets. They caused duplicated/frozen overlays such as "30 / 90".
+	// APGTDMPlayerHUD now reads CurrentAmmoInMagazine / ReserveAmmo directly every frame.
 	if (AmmoText)
 	{
-		const FString WeaponNameString = CurrentWeaponConfig.WeaponName.IsEmpty()
-			? FString(TEXT("Weapon"))
-			: CurrentWeaponConfig.WeaponName;
-
-		const FString FireModeString = bCurrentWeaponAutomaticFire
-			? FString(TEXT("AUTO"))
-			: FString(TEXT("SEMI"));
-
-		const float AccuracyPercent = ShotsFired > 0
-			? (static_cast<float>(ShotsHit) / static_cast<float>(ShotsFired)) * 100.0f
-			: 0.0f;
-
-		const FString StaminaStateString = bStaminaExhausted
-			? FString(TEXT("EXHAUSTED"))
-			: FString(TEXT("STAM"));
-
-		const FString AmmoString = FString::Printf(
-			TEXT("Slot %d - %s [%s]\n%d / %d\nFRAG: %d / %d | %s: %.0f%%\nSCORE: %d | STREAK: %d | BEST: %d\nK: %d | H: %d/%d | HS: %d | ACC: %.0f%%"),
-			CurrentWeaponSlotIndex + 1,
-			*WeaponNameString,
-			*FireModeString,
-			CurrentAmmoInMagazine,
-			ReserveAmmo,
-			FragGrenadeCount,
-			MaxFragGrenadeCount,
-			*StaminaStateString,
-			MaxStamina > 0.0f ? (CurrentStamina / MaxStamina) * 100.0f : 0.0f,
-			TotalScore,
-			CurrentKillStreak,
-			BestKillStreak,
-			Kills,
-			ShotsHit,
-			ShotsFired,
-			HeadshotHits,
-			AccuracyPercent
-		);
-
-		AmmoText->SetText(FText::FromString(AmmoString));
+		AmmoText->SetText(FText::GetEmpty());
+		AmmoText->SetVisibility(ESlateVisibility::Collapsed);
 	}
+
+	UWidgetLayoutLibrary::RemoveAllWidgets(this);
 }
+
+
+
+
+
+
+
+
+
+
 
 void APGCharacter::SetReloadHUDVisible(bool bVisible)
 {
@@ -5048,5 +5042,30 @@ void APGCharacter::UpdateFireCameraShake(float DeltaTime)
 
 	FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset() + ShakeLocationOffset);
 }
+
+void APGCharacter::PGResetAmmoForNewLife()
+{
+	// Package53E Client Respawn Ammo Sync:
+	// Called once after a death/respawn cycle. Server also syncs the owning client.
+	const int32 NewMagazineAmmo = FMath::Max(1, FMath::RoundToInt(static_cast<float>(CurrentWeaponConfig.MagazineSize)));
+	const int32 NewReserveAmmo = FMath::Max(0, FMath::RoundToInt(static_cast<float>(CurrentWeaponConfig.InitialReserveAmmo)));
+
+	CurrentAmmoInMagazine = NewMagazineAmmo;
+	ReserveAmmo = NewReserveAmmo;
+	UpdateAmmoHUD();
+
+	if (HasAuthority() && IsPlayerControlled())
+	{
+		ClientPGApplyAmmoResetForNewLife(NewMagazineAmmo, NewReserveAmmo);
+	}
+}
+
+void APGCharacter::ClientPGApplyAmmoResetForNewLife_Implementation(int32 NewMagazineAmmo, int32 NewReserveAmmo)
+{
+	// Package53E: owning client receives the server-approved respawn ammo.
+	CurrentAmmoInMagazine = FMath::Max(1, NewMagazineAmmo);
+	ReserveAmmo = FMath::Max(0, NewReserveAmmo);
+	UpdateAmmoHUD();
+}
 
 
