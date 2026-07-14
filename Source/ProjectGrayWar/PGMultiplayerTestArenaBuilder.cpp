@@ -1,4 +1,5 @@
 #include "PGMultiplayerTestArenaBuilder.h"
+#include "PGTDMLiveScoreTower.h"
 #include "PGTDMMatchRulesBoard.h"
 #include "PGTDMLaneRouteMarker.h"
 #include "PGTDMSpawnZoneMarker.h"
@@ -53,6 +54,9 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnTDMLaneRouteMarkers = true;
 	// PG TDM match rules board defaults
 	bSpawnTDMMatchRulesBoard = true;
+	// PG TDM live score tower defaults
+	bSpawnTDMLiveScoreTower = true;
+	TDMLiveScoreTowerClass = APGTDMLiveScoreTower::StaticClass();
 	TDMMatchRulesBoardClass = APGTDMMatchRulesBoard::StaticClass();
 	TDMLaneRouteMarkerClass = APGTDMLaneRouteMarker::StaticClass();
 	TDMSpawnZoneMarkerClass = APGTDMSpawnZoneMarker::StaticClass();
@@ -133,6 +137,11 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 	{
 		// PG TDM match rules board build call
 		BuildTDMMatchRulesBoard();
+	if (bSpawnTDMLiveScoreTower)
+	{
+		// PG TDM live score tower build call
+		BuildTDMLiveScoreTower();
+	}
 	}
 	}
 	}
@@ -745,3 +754,44 @@ void APGMultiplayerTestArenaBuilder::BuildTDMMatchRulesBoard()
 }
 // PG TDM match rules board inline implementation include
 #include "PGTDMMatchRulesBoard.inl"
+
+
+void APGMultiplayerTestArenaBuilder::BuildTDMLiveScoreTower()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	TSubclassOf<APGTDMLiveScoreTower> ClassToSpawn = TDMLiveScoreTowerClass;
+
+	if (!ClassToSpawn)
+	{
+		ClassToSpawn = APGTDMLiveScoreTower::StaticClass();
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	const FVector TowerLocation = ToWorld(FVector(0.0f, 900.0f, 18.0f));
+	const FRotator TowerRotation = GetYawRotation(180.0f);
+
+	APGTDMLiveScoreTower* Tower = GetWorld()->SpawnActor<APGTDMLiveScoreTower>(
+		ClassToSpawn,
+		TowerLocation,
+		TowerRotation,
+		SpawnParams
+	);
+
+#if WITH_EDITOR
+	if (Tower)
+	{
+		Tower->SetActorLabel(TEXT("PG_TDM_Live_Score_Tower"));
+	}
+#endif
+
+	// PG TDM live score tower spawned
+}
+// PG TDM live score tower inline implementation include
+#include "PGTDMLiveScoreTower.inl"
