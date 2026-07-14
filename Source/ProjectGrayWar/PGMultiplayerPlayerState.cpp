@@ -273,6 +273,177 @@ void APGMultiplayerPlayerState::ResetCreateClassLoadoutToDefault()
 	// PG COD create class loadout reset
 }
 
+
+FString APGMultiplayerPlayerState::GetCreateClassPrimaryWeaponName() const
+{
+	const FPGCODCreateClassLoadout ActiveClass = GetActiveCreateClassLoadout();
+
+	switch (ActiveClass.PrimaryWeapon)
+	{
+	case EPGCODPrimaryWeapon::AssaultRifle:
+		return TEXT("Assault Rifle");
+
+	case EPGCODPrimaryWeapon::SMG:
+		return TEXT("SMG");
+
+	case EPGCODPrimaryWeapon::MarksmanRifle:
+		return TEXT("Marksman Rifle");
+
+	case EPGCODPrimaryWeapon::LMG:
+		return TEXT("LMG");
+
+	case EPGCODPrimaryWeapon::SniperRifle:
+		return TEXT("Sniper Rifle");
+
+	default:
+		return TEXT("Primary");
+	}
+}
+
+FString APGMultiplayerPlayerState::GetCreateClassSecondaryWeaponName() const
+{
+	const FPGCODCreateClassLoadout ActiveClass = GetActiveCreateClassLoadout();
+
+	switch (ActiveClass.SecondaryWeapon)
+	{
+	case EPGCODSecondaryWeapon::Pistol:
+		return TEXT("Pistol");
+
+	case EPGCODSecondaryWeapon::MachinePistol:
+		return TEXT("Machine Pistol");
+
+	case EPGCODSecondaryWeapon::Launcher:
+		return TEXT("Launcher");
+
+	default:
+		return TEXT("Secondary");
+	}
+}
+
+FString APGMultiplayerPlayerState::GetCreateClassPerkSummary() const
+{
+	const FPGCODCreateClassLoadout ActiveClass = GetActiveCreateClassLoadout();
+
+	FString Perk1Name = TEXT("Perk1");
+	FString Perk2Name = TEXT("Perk2");
+	FString Perk3Name = TEXT("Perk3");
+
+	switch (ActiveClass.Perk1)
+	{
+	case EPGCODPerkSlot1::Lightweight:
+		Perk1Name = TEXT("Lightweight");
+		break;
+
+	case EPGCODPerkSlot1::Scavenger:
+		Perk1Name = TEXT("Scavenger");
+		break;
+
+	case EPGCODPerkSlot1::FlakJacket:
+		Perk1Name = TEXT("Flak Jacket");
+		break;
+
+	default:
+		break;
+	}
+
+	switch (ActiveClass.Perk2)
+	{
+	case EPGCODPerkSlot2::Quickdraw:
+		Perk2Name = TEXT("Quickdraw");
+		break;
+
+	case EPGCODPerkSlot2::ColdBlooded:
+		Perk2Name = TEXT("Cold Blooded");
+		break;
+
+	case EPGCODPerkSlot2::Hardline:
+		Perk2Name = TEXT("Hardline");
+		break;
+
+	default:
+		break;
+	}
+
+	switch (ActiveClass.Perk3)
+	{
+	case EPGCODPerkSlot3::Marathon:
+		Perk3Name = TEXT("Marathon");
+		break;
+
+	case EPGCODPerkSlot3::DeadSilence:
+		Perk3Name = TEXT("Dead Silence");
+		break;
+
+	case EPGCODPerkSlot3::TacticalMask:
+		Perk3Name = TEXT("Tactical Mask");
+		break;
+
+	default:
+		break;
+	}
+
+	return FString::Printf(TEXT("Perks: %s / %s / %s"), *Perk1Name, *Perk2Name, *Perk3Name);
+}
+
+FString APGMultiplayerPlayerState::GetCreateClassEquipmentSummary() const
+{
+	const FPGCODCreateClassLoadout ActiveClass = GetActiveCreateClassLoadout();
+
+	FString LethalName = TEXT("Lethal");
+	FString TacticalName = TEXT("Tactical");
+
+	switch (ActiveClass.Lethal)
+	{
+	case EPGCODLethalEquipment::Frag:
+		LethalName = TEXT("Frag");
+		break;
+
+	case EPGCODLethalEquipment::Semtex:
+		LethalName = TEXT("Semtex");
+		break;
+
+	case EPGCODLethalEquipment::Claymore:
+		LethalName = TEXT("Claymore");
+		break;
+
+	default:
+		break;
+	}
+
+	switch (ActiveClass.Tactical)
+	{
+	case EPGCODTacticalEquipment::Flashbang:
+		TacticalName = TEXT("Flashbang");
+		break;
+
+	case EPGCODTacticalEquipment::Smoke:
+		TacticalName = TEXT("Smoke");
+		break;
+
+	case EPGCODTacticalEquipment::Stun:
+		TacticalName = TEXT("Stun");
+		break;
+
+	default:
+		break;
+	}
+
+	return FString::Printf(TEXT("Equipment: %s / %s"), *LethalName, *TacticalName);
+}
+
+FString APGMultiplayerPlayerState::GetActiveCreateClassHUDLine() const
+{
+	const FPGCODCreateClassLoadout ActiveClass = GetActiveCreateClassLoadout();
+
+	return FString::Printf(
+		TEXT("Create Class: %s | %s + %s"),
+		*ActiveClass.ClassName,
+		*GetCreateClassPrimaryWeaponName(),
+		*GetCreateClassSecondaryWeaponName()
+	);
+}
+
+// PG COD readable create class runtime helpers
 FString APGMultiplayerPlayerState::GetCreateClassSummary() const
 {
 	return FString::Printf(

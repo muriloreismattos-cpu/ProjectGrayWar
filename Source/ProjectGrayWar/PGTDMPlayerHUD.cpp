@@ -142,7 +142,9 @@ void APGTDMPlayerHUD::DrawLocalPlayerPanel(const APGMultiplayerPlayerState* PGPl
 		FColor::Silver,
 		0.74f
 	); // PG TDM class stats HUD
-	const bool bAlive = PGPlayerState->IsPlayerAlive();
+		DrawLine(PGPlayerState->GetActiveCreateClassHUDLine(), X, Y, FColor::Silver, 0.76f); // PG COD create class HUD line
+	DrawLine(PGPlayerState->GetCreateClassPerkSummary(), X, Y, FColor::Silver, 0.72f); // PG COD create class perks HUD line
+const bool bAlive = PGPlayerState->IsPlayerAlive();
 
 	if (bAlive)
 	{

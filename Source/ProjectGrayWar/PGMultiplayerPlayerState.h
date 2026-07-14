@@ -79,6 +79,20 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
 	TArray<FString> GetCreateClassNameList() const;
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FString GetCreateClassPrimaryWeaponName() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FString GetCreateClassSecondaryWeaponName() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FString GetCreateClassPerkSummary() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FString GetCreateClassEquipmentSummary() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
+	FString GetActiveCreateClassHUDLine() const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Combat")
 	void SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive);
 

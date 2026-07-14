@@ -158,6 +158,35 @@ void APGTDMLoadoutSelectPad::ApplyLoadoutToActor(AActor* OtherActor)
 	}
 
 	PGPlayerState->SetSelectedLoadout(PadLoadout);
+		int32 CODPresetIndex = 0;
+
+		switch (PadLoadout)
+		{
+		case EPGTDMLoadout::Assault:
+			CODPresetIndex = 0;
+			break;
+
+		case EPGTDMLoadout::SMG:
+			CODPresetIndex = 1;
+			break;
+
+		case EPGTDMLoadout::Marksman:
+			CODPresetIndex = 2;
+			break;
+
+		case EPGTDMLoadout::Support:
+			CODPresetIndex = 3;
+			break;
+
+		default:
+			CODPresetIndex = 0;
+			break;
+		}
+
+		PGPlayerState->BuildDefaultCreateClassPresets();
+		PGPlayerState->SetActiveCreateClassIndex(CODPresetIndex);
+
+		// PG COD create class bridge from prototype loadout pad
 	if (APGMultiplayerGameState* LoadoutSummaryGameState = GetWorld()->GetGameState<APGMultiplayerGameState>())
 	{
 		// PG loadout gameplay summary feed message
