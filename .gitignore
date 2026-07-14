@@ -11,3 +11,16 @@ Saved/
 .DS_Store
 Thumbs.db
 *.log
+
+# ProjectGrayWar package backups
+*.backup_package*
+*.backup_package_*
+
+# ProjectGrayWar package backups
+*.backup_package*
+*.backup_package_*
+
+# ProjectGrayWar package backups
+*.backup_package*
+*.backup_package_*
+.pg_package_backups/

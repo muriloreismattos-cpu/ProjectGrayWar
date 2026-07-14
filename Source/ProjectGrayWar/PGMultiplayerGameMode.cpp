@@ -1,4 +1,5 @@
 #include "PGMultiplayerGameMode.h"
+#include "PGTDMPlayerHUD.h"
 
 #include "PGCharacter.h"
 #include "PGMultiplayerGameState.h"
@@ -15,6 +16,9 @@ APGMultiplayerGameMode::APGMultiplayerGameMode()
 	DefaultPawnClass = APGCharacter::StaticClass();
 	PlayerControllerClass = APGPlayerController::StaticClass();
 	PlayerStateClass = APGMultiplayerPlayerState::StaticClass();
+	// PG local TDM HUD
+	HUDClass = APGTDMPlayerHUD::StaticClass();
+
 	GameStateClass = APGMultiplayerGameState::StaticClass();
 
 	WarmupTimeSeconds = 10.0f;
@@ -56,6 +60,27 @@ void APGMultiplayerGameMode::PostLogin(APlayerController* NewPlayer)
 	if (APGMultiplayerPlayerState* PGPlayerState = GetPGPlayerStateFromController(NewPlayer))
 	{
 		PGPlayerState->ResetMatchStats();
+		const int32 LoadoutIndex = FMath::Abs(PGPlayerState->GetPlayerId()) % 4;
+		EPGTDMLoadout AutoLoadout = EPGTDMLoadout::Assault;
+
+		switch (LoadoutIndex)
+		{
+		case 1:
+			AutoLoadout = EPGTDMLoadout::SMG;
+			break;
+		case 2:
+			AutoLoadout = EPGTDMLoadout::Marksman;
+			break;
+		case 3:
+			AutoLoadout = EPGTDMLoadout::Support;
+			break;
+		default:
+			AutoLoadout = EPGTDMLoadout::Assault;
+			break;
+		}
+
+		// PG TDM auto loadout assignment
+		PGPlayerState->SetSelectedLoadout(AutoLoadout);
 		// Fix initial PIE spawn: team is assigned after Super::PostLogin,
 		// so the first spawn can happen before team spawns are usable.
 		MoveControllerToTeamSpawn(NewPlayer);
@@ -106,6 +131,13 @@ void APGMultiplayerGameMode::StartWarmup()
 			PGGameState->GetMatchPhase() == EPGMultiplayerMatchPhase::PostMatch;
 
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::Warmup);
+		// PG clear kill feed on new round
+		PGGameState->ClearKillFeedMessages();
+		if (APGMultiplayerGameState* AnnouncerGameState = GetPGGameState())
+		{
+			// PG announcer warmup feed message
+			AnnouncerGameState->AddKillFeedMessage(TEXT("WARMUP - choose your loadout"));
+		}
 
 		// PG round number advance
 		if (bShouldAdvanceRound)
@@ -166,6 +198,12 @@ void APGMultiplayerGameMode::StartMatchRound()
 
 	// PG round start player pawn reset
 	ResetAllPlayerPawnsForRound();
+
+	if (APGMultiplayerGameState* AnnouncerGameState = GetPGGameState())
+	{
+		// PG announcer match live feed message
+		AnnouncerGameState->AddKillFeedMessage(TEXT("MATCH LIVE"));
+	}
 	// PG playable polish match live team spawn sync
 	MoveAllPlayersToTeamSpawns();
 
@@ -197,6 +235,26 @@ void APGMultiplayerGameMode::EndMatchRound()
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::PostMatch);
+
+	if (APGMultiplayerGameState* AnnouncerGameState = GetPGGameState())
+	{
+		FString RoundResultMessage = TEXT("ROUND DRAW");
+
+		const int32 TeamOneScore = AnnouncerGameState->GetTeamScore(EPGTeam::TeamOne);
+		const int32 TeamTwoScore = AnnouncerGameState->GetTeamScore(EPGTeam::TeamTwo);
+
+		if (TeamOneScore > TeamTwoScore)
+		{
+			RoundResultMessage = TEXT("TEAM ONE WINS THE ROUND");
+		}
+		else if (TeamTwoScore > TeamOneScore)
+		{
+			RoundResultMessage = TEXT("TEAM TWO WINS THE ROUND");
+		}
+
+		// PG announcer post match feed message
+		AnnouncerGameState->AddKillFeedMessage(RoundResultMessage);
+	}
 		PGGameState->SetMatchTimeRemaining(PostMatchTimeSeconds);
 		// PG replicated last winning team
 		PGGameState->SetLastWinningTeam(WinningTeam);
@@ -230,50 +288,124 @@ void APGMultiplayerGameMode::NotifyPlayerKilled(AController* KillerController, A
 {
 	APGMultiplayerGameState* PGGameState = GetPGGameState();
 
-	if (PGGameState && PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::InProgress)
+	if (!PGGameState || PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::InProgress)
 	{
+		// PG KDA register fix: only live match can score
+		return;
+	}
+
+	APGMultiplayerPlayerState* VictimState = GetPGPlayerStateFromController(VictimController);
+
+	if (!VictimState)
+	{
+		// PG KDA register fix: invalid victim
 		return;
 	}
 
 	APGMultiplayerPlayerState* KillerState = GetPGPlayerStateFromController(KillerController);
-	APGMultiplayerPlayerState* VictimState = GetPGPlayerStateFromController(VictimController);
 
-	if (VictimState)
-	{
-		VictimState->AddDeath(1);
-	}
+	// IMPORTANT:
+	// Do not reject this notification just because PlayerState already says "dead".
+	// The Character can push the dead replicated state before or during NotifyPlayerKilled.
+	// If we reject here, HUD K/D stays stuck at 0.
+	VictimState->AddDeath(1);
 
-	if (!KillerState || KillerState == VictimState)
+	if (!KillerState)
 	{
+				// PG replicated kill feed environment death
+		PGGameState->AddKillFeedMessage(FString::Printf(TEXT("%s died"), *VictimState->GetPlayerName()));
+	// Environment death: death counts, no kill score.
+		// PG KDA register fix: victim death registered
 		return;
 	}
 
-	const bool bSameTeam = KillerState->GetPlayerTeam() == VictimState->GetPlayerTeam()
-		&& KillerState->GetPlayerTeam() != EPGTeam::Neutral;
-
-	if (bSameTeam && bFriendlyFireCountsAsPenalty)
+	if (KillerState == VictimState)
 	{
-		KillerState->AddMatchScore(TeamKillScorePenalty);
+				// PG replicated kill feed self kill
+		PGGameState->AddKillFeedMessage(FString::Printf(TEXT("%s self eliminated"), *VictimState->GetPlayerName()));
+	// Self kill: death counts, no kill score.
+		// PG KDA register fix: self kill death registered
+		return;
+	}
+
+	const EPGTeam KillerTeam = KillerState->GetPlayerTeam();
+	const EPGTeam VictimTeam = VictimState->GetPlayerTeam();
+
+	if (KillerTeam == EPGTeam::Spectator || KillerTeam == EPGTeam::Neutral)
+	{
+		// Spectator/neutral killers cannot score team points.
+		// PG KDA register fix: neutral/spectator kill rejected
+		return;
+	}
+
+	if (VictimTeam == EPGTeam::Spectator)
+	{
+		// Spectator victim should not generate score.
+		// PG KDA register fix: spectator victim rejected
+		return;
+	}
+
+	const bool bSameTeam = KillerTeam == VictimTeam && KillerTeam != EPGTeam::Neutral;
+
+	if (bSameTeam)
+	{
+		if (bFriendlyFireCountsAsPenalty)
+		{
+			KillerState->AddMatchScore(TeamKillScorePenalty);
+		}
+
+		// Friendly fire never adds kill/team score.
+		// PG KDA register fix: friendly fire rejected
 		return;
 	}
 
 	KillerState->AddKill(1);
 	KillerState->AddMatchScore(KillScoreReward);
+	PGGameState->AddTeamScore(KillerTeam, 1);
+	const int32 CurrentStreak = KillerState->GetCurrentKillStreak();
 
-	if (PGGameState)
+	if (CurrentStreak == 3 || CurrentStreak == 5 || CurrentStreak == 10)
 	{
-		PGGameState->AddTeamScore(KillerState->GetPlayerTeam(), 1);
+		// PG TDM killstreak feed milestone
+		PGGameState->AddKillFeedMessage(
+			FString::Printf(
+				TEXT("%s is on a %d kill streak"),
+				*KillerState->GetPlayerName(),
+				CurrentStreak
+			)
+		);
 	}
+	const FString KillFeedLine = FString::Printf(
+		TEXT("%s  eliminated  %s"),
+		*KillerState->GetPlayerName(),
+		*VictimState->GetPlayerName()
+	);
 
+	// PG replicated kill feed accepted kill
+	PGGameState->AddKillFeedMessage(KillFeedLine);
+
+	UE_LOG(
+		LogTemp,
+		Warning,
+		TEXT("TDM KDA registered | Killer: %s | Victim: %s | Team: %d | Kills: %d | Deaths: %d | TeamScore: %d"),
+		*KillerState->GetPlayerName(),
+		*VictimState->GetPlayerName(),
+		static_cast<int32>(KillerTeam),
+		KillerState->GetKills(),
+		VictimState->GetDeaths(),
+		PGGameState->GetTeamScore(KillerTeam)
+	);
+
+	// PG KDA register fix: kill score accepted
 	CheckScoreLimit();
 }
-
 void APGMultiplayerGameMode::DebugAwardTeamKill(EPGTeam AwardingTeam, AController* VictimController)
 {
 	APGMultiplayerGameState* PGGameState = GetPGGameState();
 
 	if (!PGGameState || PGGameState->GetMatchPhase() != EPGMultiplayerMatchPhase::InProgress)
 	{
+		// PG debug award team kill link fix: score test pads only work during live match
 		return;
 	}
 
@@ -282,36 +414,25 @@ void APGMultiplayerGameMode::DebugAwardTeamKill(EPGTeam AwardingTeam, AControlle
 		return;
 	}
 
-	APGMultiplayerPlayerState* VictimState = GetPGPlayerStateFromController(VictimController);
-
-	if (VictimState)
-	{
-		VictimState->AddDeath(1);
-	}
-
-	AController* KillerController = FindFirstControllerForTeam(AwardingTeam, VictimController);
-	APGMultiplayerPlayerState* KillerState = GetPGPlayerStateFromController(KillerController);
-
-	if (KillerState)
-	{
-		KillerState->AddKill(1);
-		KillerState->AddMatchScore(KillScoreReward);
-	}
-
 	PGGameState->AddTeamScore(AwardingTeam, 1);
+
+	if (VictimController)
+	{
+		if (APGMultiplayerPlayerState* VictimState = GetPGPlayerStateFromController(VictimController))
+		{
+			VictimState->AddDeath(1);
+		}
+	}
 
 	UE_LOG(
 		LogTemp,
 		Warning,
-		TEXT("Debug TDM kill awarded | Team: %d | KillerFound: %s"),
-		static_cast<int32>(AwardingTeam),
-		KillerState ? TEXT("true") : TEXT("false")
+		TEXT("DebugAwardTeamKill awarded score to team %d"),
+		static_cast<int32>(AwardingTeam)
 	);
 
 	CheckScoreLimit();
 }
-
-
 int32 APGMultiplayerGameMode::GetTeamPlayerCount(EPGTeam Team) const
 {
 	int32 Count = 0;
@@ -778,6 +899,8 @@ void APGMultiplayerGameMode::ResetAllPlayerPawnsForRound()
 		}
 
 		PGCharacter->ForceMultiplayerRoundReset();
+		// PG clean game mode applies loadout after pawn reset
+		PGCharacter->ApplyTDMLoadoutGameplayModifiers();
 	}
 }
 void APGMultiplayerGameMode::ResetAllPlayerMatchStats()
@@ -871,3 +994,6 @@ APGMultiplayerPlayerState* APGMultiplayerGameMode::GetPGPlayerStateFromControlle
 
 	return Controller->GetPlayerState<APGMultiplayerPlayerState>();
 }
+
+// PG link loadout implementation include fix
+#include "PGCharacter_LoadoutModifiers.inl"

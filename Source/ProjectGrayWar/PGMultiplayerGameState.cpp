@@ -22,6 +22,7 @@ void APGMultiplayerGameState::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(APGMultiplayerGameState, TeamTwoScore);
 	DOREPLIFETIME(APGMultiplayerGameState, RoundNumber);
 	DOREPLIFETIME(APGMultiplayerGameState, LastWinningTeam);
+	DOREPLIFETIME(APGMultiplayerGameState, KillFeedMessages);
 }
 
 void APGMultiplayerGameState::SetMatchPhase(EPGMultiplayerMatchPhase NewMatchPhase){ MatchPhase = NewMatchPhase; }
@@ -54,7 +55,34 @@ void APGMultiplayerGameState::ResetTeamScores()
 {
 	TeamOneScore = 0;
 	TeamTwoScore = 0;
-}TArray<FPGScoreboardEntry> APGMultiplayerGameState::BuildScoreboardEntries() const
+}
+void APGMultiplayerGameState::AddKillFeedMessage(const FString& NewMessage)
+{
+	if (NewMessage.IsEmpty())
+	{
+		return;
+	}
+
+	KillFeedMessages.Insert(NewMessage, 0);
+
+	const int32 MaxKillFeedMessages = 6;
+
+	while (KillFeedMessages.Num() > MaxKillFeedMessages)
+	{
+		KillFeedMessages.RemoveAt(KillFeedMessages.Num() - 1);
+	}
+}
+
+void APGMultiplayerGameState::ClearKillFeedMessages()
+{
+	KillFeedMessages.Reset();
+}
+
+TArray<FString> APGMultiplayerGameState::GetKillFeedMessages() const
+{
+	return KillFeedMessages;
+}
+TArray<FPGScoreboardEntry> APGMultiplayerGameState::BuildScoreboardEntries() const
 {
 	TArray<FPGScoreboardEntry> Entries;
 	for (APlayerState* BasePlayerState : PlayerArray)
@@ -78,3 +106,4 @@ void APGMultiplayerGameState::OnRep_TeamTwoScore(){}
 
 void APGMultiplayerGameState::OnRep_RoundNumber(){}
 void APGMultiplayerGameState::OnRep_LastWinningTeam(){}
+void APGMultiplayerGameState::OnRep_KillFeedMessages(){}

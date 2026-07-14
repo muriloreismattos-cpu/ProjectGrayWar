@@ -21,6 +21,15 @@ enum class EPGMultiplayerMatchPhase : uint8
 	PostMatch UMETA(DisplayName = "Post Match")
 };
 
+
+UENUM(BlueprintType)
+enum class EPGTDMLoadout : uint8
+{
+	Assault UMETA(DisplayName = "Assault"),
+	SMG UMETA(DisplayName = "SMG"),
+	Marksman UMETA(DisplayName = "Marksman"),
+	Support UMETA(DisplayName = "Support")
+};
 USTRUCT(BlueprintType)
 struct FPGScoreboardEntry
 {

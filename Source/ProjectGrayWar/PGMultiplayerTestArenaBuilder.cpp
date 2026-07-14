@@ -6,6 +6,7 @@
 #include "PGTDMRespawnStatusController.h"
 #include "PGTDMTeamBalanceStatusController.h"
 #include "PGTeamSpawnPoint.h"
+#include "PGTDMLoadoutSelectPad.h"
 #include "PGTDMModeInfoController.h"
 #include "PGTDMCombatFeedController.h"
 #include "PGTDMScoreTestPad.h"
@@ -35,6 +36,9 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bDisableScoreTestPadsForRealPvP = true;
 	ArenaScale = 1.0f;
 	TeamSpawnPointClass = APGTeamSpawnPoint::StaticClass();
+	// PG TDM loadout select pads
+	bSpawnLoadoutPads = true;
+	LoadoutSelectPadClass = APGTDMLoadoutSelectPad::StaticClass();
 	bHasBuilt = false;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
@@ -85,6 +89,11 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 	if (bSpawnTeamSpawns)
 	{
 		BuildTeamSpawns();
+	if (bSpawnLoadoutPads)
+	{
+		// PG TDM loadout pads build call
+		BuildLoadoutPads();
+	}
 
 		if (APGMultiplayerGameMode* MultiplayerGameMode = GetWorld()->GetAuthGameMode<APGMultiplayerGameMode>())
 		{
@@ -140,6 +149,41 @@ void APGMultiplayerTestArenaBuilder::BuildTeamSpawns()
 	SpawnTeamSpawn(EPGTeam::TeamTwo, FVector(1450.0f, 420.0f, 55.0f), 180.0f);
 }
 
+
+void APGMultiplayerTestArenaBuilder::BuildLoadoutPads()
+{
+	// PG TDM loadout pads arena spawn
+	SpawnLoadoutPad(EPGTDMLoadout::Assault, FVector(-520.0f, -1040.0f, 18.0f), 0.0f);
+	SpawnLoadoutPad(EPGTDMLoadout::SMG, FVector(-170.0f, -1040.0f, 18.0f), 0.0f);
+	SpawnLoadoutPad(EPGTDMLoadout::Marksman, FVector(170.0f, -1040.0f, 18.0f), 0.0f);
+	SpawnLoadoutPad(EPGTDMLoadout::Support, FVector(520.0f, -1040.0f, 18.0f), 0.0f);
+}
+
+APGTDMLoadoutSelectPad* APGMultiplayerTestArenaBuilder::SpawnLoadoutPad(EPGTDMLoadout Loadout, const FVector& Location, float YawDegrees)
+{
+	if (!GetWorld() || !LoadoutSelectPadClass)
+	{
+		return nullptr;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	APGTDMLoadoutSelectPad* Pad = GetWorld()->SpawnActor<APGTDMLoadoutSelectPad>(
+		LoadoutSelectPadClass,
+		ToWorld(Location),
+		GetYawRotation(YawDegrees),
+		SpawnParams
+	);
+
+	if (Pad)
+	{
+		Pad->SetPadLoadout(Loadout);
+	}
+
+	return Pad;
+}
 void APGMultiplayerTestArenaBuilder::BuildDebugSystems()
 {
 	FActorSpawnParameters SpawnParams;

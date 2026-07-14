@@ -9,6 +9,7 @@
 
 class UTextRenderComponent;
 class APGTeamSpawnPoint;
+class APGTDMLoadoutSelectPad;
 class APGTDMRoundStatusController;
 class APGTDMRespawnStatusController;
 class APGTDMTeamBalanceStatusController;
@@ -71,6 +72,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena")
 	TSubclassOf<APGTeamSpawnPoint> TeamSpawnPointClass;
+	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena|Loadouts")
+	bool bSpawnLoadoutPads;
+
+	UPROPERTY(EditAnywhere, Category = "Multiplayer Arena|Loadouts")
+	TSubclassOf<APGTDMLoadoutSelectPad> LoadoutSelectPadClass;
 
 	bool bHasBuilt;
 
@@ -78,10 +84,12 @@ protected:
 	void BuildBlockout();
 	void BuildTeamSpawns();
 	void BuildDebugSystems();
+	void BuildLoadoutPads();
 	void BuildScoreTestPads();
 
 	void SpawnBlock(const FString& Name, const FVector& Location, const FVector& Scale);
 	APGTeamSpawnPoint* SpawnTeamSpawn(EPGTeam Team, const FVector& Location, float YawDegrees);
+	APGTDMLoadoutSelectPad* SpawnLoadoutPad(EPGTDMLoadout Loadout, const FVector& Location, float YawDegrees);
 
 	bool ShouldSkipBecauseAnotherBuilderExists() const;
 

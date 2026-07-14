@@ -35,6 +35,14 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	void ResetMatchStats();
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Loadout")
+	void SetSelectedLoadout(EPGTDMLoadout NewLoadout);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Loadout")
+	EPGTDMLoadout GetSelectedLoadout() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Loadout")
+	FString GetLoadoutDisplayName() const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Combat")
 	void SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive);
 
@@ -66,6 +74,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
 	int32 GetMatchScore() const;
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Streak")
+	int32 GetCurrentKillStreak() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Streak")
+	int32 GetBestKillStreak() const;
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer")
 	float GetKillDeathRatio() const;
@@ -88,6 +101,13 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_MatchScore, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
 	int32 MatchScore;
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentKillStreak, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Streak")
+	int32 CurrentKillStreak;
+
+	UPROPERTY(ReplicatedUsing = OnRep_BestKillStreak, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Streak")
+	int32 BestKillStreak;
+	UPROPERTY(ReplicatedUsing = OnRep_SelectedLoadout, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Loadout")
+	EPGTDMLoadout SelectedLoadout;
 
 	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedHealth, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
 	float ReplicatedHealth;
@@ -110,6 +130,13 @@ protected:
 	void OnRep_Assists();
 	UFUNCTION()
 	void OnRep_MatchScore();
+	UFUNCTION()
+	void OnRep_CurrentKillStreak();
+
+	UFUNCTION()
+	void OnRep_BestKillStreak();
+	UFUNCTION()
+	void OnRep_SelectedLoadout();
 	UFUNCTION()
 	void OnRep_ReplicatedHealth();
 

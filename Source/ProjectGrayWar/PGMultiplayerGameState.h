@@ -42,6 +42,14 @@ public:
 	EPGTeam GetLastWinningTeam() const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	TArray<FPGScoreboardEntry> BuildScoreboardEntries() const;
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Feed")
+	void AddKillFeedMessage(const FString& NewMessage);
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Feed")
+	void ClearKillFeedMessages();
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Feed")
+	TArray<FString> GetKillFeedMessages() const;
 
 protected:
 	UPROPERTY(ReplicatedUsing = OnRep_MatchPhase, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
@@ -57,6 +65,8 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_LastWinningTeam, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
 	EPGTeam LastWinningTeam;
+	UPROPERTY(ReplicatedUsing = OnRep_KillFeedMessages, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Feed")
+	TArray<FString> KillFeedMessages;
 
 	UFUNCTION() void OnRep_MatchPhase();
 	UFUNCTION() void OnRep_MatchTimeRemaining();
@@ -64,4 +74,5 @@ protected:
 	UFUNCTION() void OnRep_TeamTwoScore();
 	UFUNCTION() void OnRep_RoundNumber();
 	UFUNCTION() void OnRep_LastWinningTeam();
+	UFUNCTION() void OnRep_KillFeedMessages();
 };
