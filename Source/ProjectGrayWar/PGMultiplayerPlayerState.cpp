@@ -60,6 +60,8 @@ void APGMultiplayerPlayerState::AddKill(int32 Amount)
 	BestKillStreak = FMath::Max(BestKillStreak, CurrentKillStreak);
 
 	// PG TDM killstreak add kill
+
+	EvaluateCODKillstreakRewards(CurrentKillStreak); // PG COD force evaluate killstreak rewards at AddKill end
 }
 void APGMultiplayerPlayerState::AddDeath(int32 Amount)
 {
@@ -549,18 +551,37 @@ FString APGMultiplayerPlayerState::GetKillstreakPackageSummary() const
 
 FString APGMultiplayerPlayerState::GetEarnedKillstreakSummary() const
 {
-	if (EarnedKillstreakRewards.Num() <= 0)
-	{
-		return TEXT("Earned Streaks: none");
-	}
-
 	TArray<FString> Parts;
 
 	for (const EPGCODKillstreakReward Reward : EarnedKillstreakRewards)
 	{
-		Parts.Add(GetKillstreakRewardDisplayName(Reward));
+		const FString RewardName = GetKillstreakRewardDisplayName(Reward);
+
+		if (!Parts.Contains(RewardName))
+		{
+			Parts.Add(RewardName);
+		}
 	}
 
+	for (const FPGCODKillstreakSlot& Slot : SelectedKillstreaks)
+	{
+		if (CurrentKillStreak >= Slot.RequiredKills)
+		{
+			const FString RewardName = GetKillstreakRewardDisplayName(Slot.Reward);
+
+			if (!Parts.Contains(RewardName))
+			{
+				Parts.Add(RewardName);
+			}
+		}
+	}
+
+	if (Parts.Num() <= 0)
+	{
+		return FString::Printf(TEXT("Earned Streaks: none | current %d"), CurrentKillStreak);
+	}
+
+	// PG COD earned killstreak summary inferred from current streak
 	return FString::Printf(TEXT("Earned Streaks: %s"), *FString::Join(Parts, TEXT(" / ")));
 }
 
