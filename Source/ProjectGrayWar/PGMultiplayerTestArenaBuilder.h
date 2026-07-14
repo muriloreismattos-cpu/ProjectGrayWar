@@ -6,6 +6,7 @@
 #include "PGMultiplayerTypes.h"
 
 class APGTDMClassInfoBoard;
+class APGTDMArenaSign;
 #include "PGMultiplayerTestArenaBuilder.generated.h"
 
 class UTextRenderComponent;
@@ -83,6 +84,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Loadout")
 	TSubclassOf<APGTDMClassInfoBoard> TDMClassInfoBoardClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Arena Signs")
+	bool bSpawnTDMArenaDirectionSigns;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Arena Signs")
+	TSubclassOf<APGTDMArenaSign> TDMArenaSignClass;
 
 	bool bHasBuilt;
 
@@ -92,6 +98,8 @@ protected:
 	void BuildDebugSystems();
 	void BuildLoadoutPads();
 	void BuildTDMClassInfoBoard();
+	void BuildTDMArenaDirectionSigns();
+	APGTDMArenaSign* SpawnTDMArenaSign(const FString& Header, const FString& Body, const FColor& Color, const FVector& Location, float YawDegrees);
 	void BuildScoreTestPads();
 
 	void SpawnBlock(const FString& Name, const FVector& Location, const FVector& Scale);

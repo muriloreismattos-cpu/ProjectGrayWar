@@ -1,4 +1,5 @@
 #include "PGMultiplayerTestArenaBuilder.h"
+#include "PGTDMArenaSign.h"
 #include "PGTDMClassInfoBoard.h"
 
 #include "PGMultiplayerGameMode.h"
@@ -41,6 +42,9 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnLoadoutPads = true;
 	// PG TDM class info board defaults
 	bSpawnTDMClassInfoBoard = true;
+	// PG TDM arena signs defaults
+	bSpawnTDMArenaDirectionSigns = true;
+	TDMArenaSignClass = APGTDMArenaSign::StaticClass();
 	TDMClassInfoBoardClass = APGTDMClassInfoBoard::StaticClass();
 	LoadoutSelectPadClass = APGTDMLoadoutSelectPad::StaticClass();
 	bHasBuilt = false;
@@ -101,6 +105,11 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 	{
 		// PG TDM class info board build call
 		BuildTDMClassInfoBoard();
+	if (bSpawnTDMArenaDirectionSigns)
+	{
+		// PG TDM arena signs build call
+		BuildTDMArenaDirectionSigns();
+	}
 	}
 	}
 
@@ -432,3 +441,87 @@ void APGMultiplayerTestArenaBuilder::BuildTDMClassInfoBoard()
 }
 // PG TDM class info board inline implementation include
 #include "PGTDMClassInfoBoard.inl"
+
+
+void APGMultiplayerTestArenaBuilder::BuildTDMArenaDirectionSigns()
+{
+	SpawnTDMArenaSign(
+		TEXT("TEAM ONE BASE"),
+		TEXT("Spawn / Regroup"),
+		FColor(90, 170, 255),
+		FVector(-1260.0f, -690.0f, 18.0f),
+		35.0f
+	);
+
+	SpawnTDMArenaSign(
+		TEXT("TEAM TWO BASE"),
+		TEXT("Spawn / Regroup"),
+		FColor(255, 95, 80),
+		FVector(1260.0f, -690.0f, 18.0f),
+		-35.0f
+	);
+
+	SpawnTDMArenaSign(
+		TEXT("CENTER LANE"),
+		TEXT("High contact zone"),
+		FColor(255, 210, 95),
+		FVector(0.0f, 0.0f, 18.0f),
+		180.0f
+	);
+
+	SpawnTDMArenaSign(
+		TEXT("LOADOUT ZONE"),
+		TEXT("Choose class before match"),
+		FColor(160, 220, 255),
+		FVector(0.0f, -895.0f, 18.0f),
+		0.0f
+	);
+
+	// PG TDM arena direction signs built
+}
+
+APGTDMArenaSign* APGMultiplayerTestArenaBuilder::SpawnTDMArenaSign(
+	const FString& Header,
+	const FString& Body,
+	const FColor& Color,
+	const FVector& Location,
+	float YawDegrees
+)
+{
+	if (!GetWorld())
+	{
+		return nullptr;
+	}
+
+	TSubclassOf<APGTDMArenaSign> ClassToSpawn = TDMArenaSignClass;
+
+	if (!ClassToSpawn)
+	{
+		ClassToSpawn = APGTDMArenaSign::StaticClass();
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	APGTDMArenaSign* Sign = GetWorld()->SpawnActor<APGTDMArenaSign>(
+		ClassToSpawn,
+		ToWorld(Location),
+		GetYawRotation(YawDegrees),
+		SpawnParams
+	);
+
+	if (Sign)
+	{
+		Sign->ConfigureSign(Header, Body, Color);
+
+#if WITH_EDITOR
+		Sign->SetActorLabel(FString::Printf(TEXT("PG_TDM_Sign_%s"), *Header));
+#endif
+	}
+
+	// PG TDM arena sign spawned
+	return Sign;
+}
+// PG TDM arena signs inline implementation include
+#include "PGTDMArenaSign.inl"
