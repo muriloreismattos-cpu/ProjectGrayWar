@@ -93,6 +93,35 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|CreateClass")
 	FString GetActiveCreateClassHUDLine() const;
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|Killstreak")
+	void BuildDefaultKillstreakPackage();
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|Killstreak")
+	void SetSelectedKillstreaks(const TArray<FPGCODKillstreakSlot>& NewKillstreaks);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|Killstreak")
+	TArray<FPGCODKillstreakSlot> GetSelectedKillstreaks() const;
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|Killstreak")
+	void ResetEarnedKillstreakRewards();
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|Killstreak")
+	void EvaluateCODKillstreakRewards(int32 CurrentStreak);
+
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|COD|Killstreak")
+	void AwardKillstreakReward(EPGCODKillstreakReward Reward);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|Killstreak")
+	TArray<EPGCODKillstreakReward> GetEarnedKillstreakRewards() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|Killstreak")
+	FString GetKillstreakRewardDisplayName(EPGCODKillstreakReward Reward) const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|Killstreak")
+	FString GetKillstreakPackageSummary() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|COD|Killstreak")
+	FString GetEarnedKillstreakSummary() const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Combat")
 	void SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive);
 
@@ -165,6 +194,11 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_ActiveCreateClassIndex, BlueprintReadOnly, Category = "ProjectGrayWar|COD|CreateClass")
 	int32 ActiveCreateClassIndex;
+	UPROPERTY(ReplicatedUsing = OnRep_SelectedKillstreaks, BlueprintReadOnly, Category = "ProjectGrayWar|COD|Killstreak")
+	TArray<FPGCODKillstreakSlot> SelectedKillstreaks;
+
+	UPROPERTY(ReplicatedUsing = OnRep_EarnedKillstreakRewards, BlueprintReadOnly, Category = "ProjectGrayWar|COD|Killstreak")
+	TArray<EPGCODKillstreakReward> EarnedKillstreakRewards;
 
 	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedHealth, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Combat")
 	float ReplicatedHealth;
@@ -201,6 +235,11 @@ protected:
 
 	UFUNCTION()
 	void OnRep_ActiveCreateClassIndex();
+	UFUNCTION()
+	void OnRep_SelectedKillstreaks();
+
+	UFUNCTION()
+	void OnRep_EarnedKillstreakRewards();
 	UFUNCTION()
 	void OnRep_ReplicatedHealth();
 

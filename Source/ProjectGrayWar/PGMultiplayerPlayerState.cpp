@@ -14,6 +14,7 @@ APGMultiplayerPlayerState::APGMultiplayerPlayerState()
 	CreateClassLoadout = FPGCODCreateClassLoadout();
 	ActiveCreateClassIndex = 0;
 	BuildDefaultCreateClassPresets();
+	BuildDefaultKillstreakPackage();
 	ReplicatedHealth = 100.0f;
 	ReplicatedMaxHealth = 100.0f;
 	bReplicatedAlive = true;
@@ -35,6 +36,8 @@ void APGMultiplayerPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME(APGMultiplayerPlayerState, CreateClassLoadout);
 	DOREPLIFETIME(APGMultiplayerPlayerState, CreateClassPresets);
 	DOREPLIFETIME(APGMultiplayerPlayerState, ActiveCreateClassIndex);
+	DOREPLIFETIME(APGMultiplayerPlayerState, SelectedKillstreaks);
+	DOREPLIFETIME(APGMultiplayerPlayerState, EarnedKillstreakRewards);
 	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedHealth);
 	DOREPLIFETIME(APGMultiplayerPlayerState, ReplicatedMaxHealth);
 	DOREPLIFETIME(APGMultiplayerPlayerState, bReplicatedAlive);
@@ -199,6 +202,7 @@ void APGMultiplayerPlayerState::SetActiveCreateClassIndex(int32 NewClassIndex)
 	if (CreateClassPresets.Num() <= 0)
 	{
 		BuildDefaultCreateClassPresets();
+	BuildDefaultKillstreakPackage();
 	}
 
 	ActiveCreateClassIndex = FMath::Clamp(NewClassIndex, 0, FMath::Max(0, CreateClassPresets.Num() - 1));
@@ -269,6 +273,7 @@ void APGMultiplayerPlayerState::ResetCreateClassLoadoutToDefault()
 	CreateClassLoadout = FPGCODCreateClassLoadout();
 	ActiveCreateClassIndex = 0;
 	BuildDefaultCreateClassPresets();
+	BuildDefaultKillstreakPackage();
 
 	// PG COD create class loadout reset
 }
@@ -431,6 +436,138 @@ FString APGMultiplayerPlayerState::GetCreateClassEquipmentSummary() const
 	return FString::Printf(TEXT("Equipment: %s / %s"), *LethalName, *TacticalName);
 }
 
+
+void APGMultiplayerPlayerState::BuildDefaultKillstreakPackage()
+{
+	SelectedKillstreaks.Empty();
+	SelectedKillstreaks.Add(FPGCODKillstreakSlot(EPGCODKillstreakReward::UAV, 3));
+	SelectedKillstreaks.Add(FPGCODKillstreakSlot(EPGCODKillstreakReward::PrecisionAirstrike, 5));
+	SelectedKillstreaks.Add(FPGCODKillstreakSlot(EPGCODKillstreakReward::AttackHelicopter, 7));
+
+	EarnedKillstreakRewards.Empty();
+
+	// PG COD default killstreak package built
+}
+
+void APGMultiplayerPlayerState::SetSelectedKillstreaks(const TArray<FPGCODKillstreakSlot>& NewKillstreaks)
+{
+	SelectedKillstreaks = NewKillstreaks;
+
+	if (SelectedKillstreaks.Num() <= 0)
+	{
+		BuildDefaultKillstreakPackage();
+	}
+
+	// PG COD selected killstreaks replicated
+}
+
+TArray<FPGCODKillstreakSlot> APGMultiplayerPlayerState::GetSelectedKillstreaks() const
+{
+	return SelectedKillstreaks;
+}
+
+void APGMultiplayerPlayerState::ResetEarnedKillstreakRewards()
+{
+	EarnedKillstreakRewards.Empty();
+
+	// PG COD earned killstreaks reset
+}
+
+void APGMultiplayerPlayerState::EvaluateCODKillstreakRewards(int32 CurrentStreak)
+{
+	if (SelectedKillstreaks.Num() <= 0)
+	{
+		BuildDefaultKillstreakPackage();
+	}
+
+	for (const FPGCODKillstreakSlot& Slot : SelectedKillstreaks)
+	{
+		if (CurrentStreak >= Slot.RequiredKills)
+		{
+			AwardKillstreakReward(Slot.Reward);
+		}
+	}
+
+	// PG COD killstreak rewards evaluated
+}
+
+void APGMultiplayerPlayerState::AwardKillstreakReward(EPGCODKillstreakReward Reward)
+{
+	if (!EarnedKillstreakRewards.Contains(Reward))
+	{
+		EarnedKillstreakRewards.Add(Reward);
+	}
+
+	// PG COD killstreak reward earned
+}
+
+TArray<EPGCODKillstreakReward> APGMultiplayerPlayerState::GetEarnedKillstreakRewards() const
+{
+	return EarnedKillstreakRewards;
+}
+
+FString APGMultiplayerPlayerState::GetKillstreakRewardDisplayName(EPGCODKillstreakReward Reward) const
+{
+	switch (Reward)
+	{
+	case EPGCODKillstreakReward::UAV:
+		return TEXT("UAV");
+
+	case EPGCODKillstreakReward::CounterUAV:
+		return TEXT("Counter UAV");
+
+	case EPGCODKillstreakReward::PrecisionAirstrike:
+		return TEXT("Precision Airstrike");
+
+	case EPGCODKillstreakReward::AttackHelicopter:
+		return TEXT("Attack Helicopter");
+
+	case EPGCODKillstreakReward::ChopperGunner:
+		return TEXT("Chopper Gunner");
+
+	default:
+		return TEXT("Killstreak");
+	}
+}
+
+FString APGMultiplayerPlayerState::GetKillstreakPackageSummary() const
+{
+	if (SelectedKillstreaks.Num() <= 0)
+	{
+		return TEXT("Streaks: default package pending");
+	}
+
+	TArray<FString> Parts;
+
+	for (const FPGCODKillstreakSlot& Slot : SelectedKillstreaks)
+	{
+		Parts.Add(FString::Printf(TEXT("%s(%d)"), *GetKillstreakRewardDisplayName(Slot.Reward), Slot.RequiredKills));
+	}
+
+	return FString::Printf(TEXT("Streaks: %s"), *FString::Join(Parts, TEXT(" / ")));
+}
+
+FString APGMultiplayerPlayerState::GetEarnedKillstreakSummary() const
+{
+	if (EarnedKillstreakRewards.Num() <= 0)
+	{
+		return TEXT("Earned Streaks: none");
+	}
+
+	TArray<FString> Parts;
+
+	for (const EPGCODKillstreakReward Reward : EarnedKillstreakRewards)
+	{
+		Parts.Add(GetKillstreakRewardDisplayName(Reward));
+	}
+
+	return FString::Printf(TEXT("Earned Streaks: %s"), *FString::Join(Parts, TEXT(" / ")));
+}
+
+void APGMultiplayerPlayerState::OnRep_SelectedKillstreaks(){}
+void APGMultiplayerPlayerState::OnRep_EarnedKillstreakRewards(){}
+
+// PG COD killstreak PlayerState helpers
 FString APGMultiplayerPlayerState::GetActiveCreateClassHUDLine() const
 {
 	const FPGCODCreateClassLoadout ActiveClass = GetActiveCreateClassLoadout();

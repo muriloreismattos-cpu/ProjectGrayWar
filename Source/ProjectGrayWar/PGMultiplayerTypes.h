@@ -164,4 +164,40 @@ struct PROJECTGRAYWAR_API FPGCODCreateClassLoadout
 	}
 };
 
+
+UENUM(BlueprintType)
+enum class EPGCODKillstreakReward : uint8
+{
+	UAV UMETA(DisplayName = "UAV"),
+	CounterUAV UMETA(DisplayName = "Counter UAV"),
+	PrecisionAirstrike UMETA(DisplayName = "Precision Airstrike"),
+	AttackHelicopter UMETA(DisplayName = "Attack Helicopter"),
+	ChopperGunner UMETA(DisplayName = "Chopper Gunner")
+};
+
+USTRUCT(BlueprintType)
+struct PROJECTGRAYWAR_API FPGCODKillstreakSlot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ProjectGrayWar|COD|Killstreak")
+	EPGCODKillstreakReward Reward;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ProjectGrayWar|COD|Killstreak")
+	int32 RequiredKills;
+
+	FPGCODKillstreakSlot()
+	{
+		Reward = EPGCODKillstreakReward::UAV;
+		RequiredKills = 3;
+	}
+
+	FPGCODKillstreakSlot(EPGCODKillstreakReward InReward, int32 InRequiredKills)
+	{
+		Reward = InReward;
+		RequiredKills = InRequiredKills;
+	}
+};
+
+// PG COD killstreak data foundation
 // PG COD create class data foundation

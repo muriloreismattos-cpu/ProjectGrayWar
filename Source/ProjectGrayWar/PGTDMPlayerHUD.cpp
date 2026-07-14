@@ -144,6 +144,8 @@ void APGTDMPlayerHUD::DrawLocalPlayerPanel(const APGMultiplayerPlayerState* PGPl
 	); // PG TDM class stats HUD
 		DrawLine(PGPlayerState->GetActiveCreateClassHUDLine(), X, Y, FColor::Silver, 0.76f); // PG COD create class HUD line
 	DrawLine(PGPlayerState->GetCreateClassPerkSummary(), X, Y, FColor::Silver, 0.72f); // PG COD create class perks HUD line
+	DrawLine(PGPlayerState->GetKillstreakPackageSummary(), X, Y, FColor::Silver, 0.70f); // PG COD killstreak package HUD line
+	DrawLine(PGPlayerState->GetEarnedKillstreakSummary(), X, Y, FColor::Silver, 0.68f); // PG COD earned killstreak HUD line
 const bool bAlive = PGPlayerState->IsPlayerAlive();
 
 	if (bAlive)
