@@ -208,6 +208,9 @@ APGCharacter::APGCharacter()
 	bIsFiring = false;
 	bIsSprinting = false;
 	bIsAiming = false;
+	bADSFireLockActive = false;
+	ADSFireLockRotation = FRotator::ZeroRotator;
+	LastManualLookInputTime = -999.0f;
 	bIsReloading = false;
 
 	// Weapon switch state
@@ -1320,6 +1323,16 @@ void APGCharacter::Look(const FInputActionValue& Value)
 	AddControllerYawInput(AdjustedLookAxisVector.X);
 	AddControllerPitchInput(AdjustedLookAxisVector.Y);
 
+	if (GetWorld() && !LookAxisVector.IsNearlyZero(0.001f))
+	{
+		LastManualLookInputTime = GetWorld()->GetTimeSeconds();
+
+		if (bADSFireLockActive && IsADSCombatActive() && Controller)
+		{
+			ADSFireLockRotation = Controller->GetControlRotation();
+		}
+	}
+
 	// Weapon sway:
 	// GrayWar: comentario corrompido/duplicado compactado pelo patch ADS no-spray.
 	WeaponSwayTargetYaw = FMath::Clamp(
@@ -1584,30 +1597,6 @@ void APGCharacter::StopSprint()
 
 void APGCharacter::StartAim()
 {
-	// GrayWar ADS no-spray v2: entering ADS clears all old recoil/spread state.
-	CurrentSpreadBloomDegrees = 0.0f;
-	CurrentFireCameraShakeTime = 0.0f;
-	ActiveFireCameraShakeDuration = 0.0f;
-	PendingRecoilRecoveryPitch = 0.0f;
-	PendingRecoilRecoveryYaw = 0.0f;
-	LastRecoilTime = -999.0f;
-
-	if (WeaponMesh)
-	{
-		WeaponMesh->SetRelativeLocation(WeaponAimLocation);
-		WeaponMesh->SetRelativeRotation(WeaponAimRotation);
-	}
-
-	if (FirstPersonCamera)
-	{
-		FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset());
-	}
-
-	// PG COD hide crosshair on ADS entry definitive
-	if (CrosshairWidget)
-	{
-		CrosshairWidget->SetVisibility(ESlateVisibility::Hidden);
-	}
 	if (bIsDead)
 	{
 		return;
@@ -1621,19 +1610,49 @@ void APGCharacter::StartAim()
 	bIsAiming = true;
 	bIsSprinting = false;
 
+	CurrentSpreadBloomDegrees = 0.0f;
+	CurrentFireCameraShakeTime = 0.0f;
+	ActiveFireCameraShakeDuration = 0.0f;
+	PendingRecoilRecoveryPitch = 0.0f;
+	PendingRecoilRecoveryYaw = 0.0f;
+	LastRecoilTime = -999.0f;
+	bADSFireLockActive = false;
+
+	if (CrosshairWidget)
+	{
+		CrosshairWidget->SetVisibility(ESlateVisibility::Hidden);
+	}
+
+	if (WeaponMesh && !bIsReloading && !bIsSwitchingWeapon)
+	{
+		WeaponMesh->SetRelativeLocation(WeaponAimLocation);
+		WeaponMesh->SetRelativeRotation(WeaponAimRotation);
+	}
+
 	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
 }
+
+
+
 
 void APGCharacter::StopAim()
 {
 	bIsAiming = false;
+	bADSFireLockActive = false;
+	CurrentSpreadBloomDegrees = 0.0f;
+	PendingRecoilRecoveryPitch = 0.0f;
+	PendingRecoilRecoveryYaw = 0.0f;
+	CurrentFireCameraShakeTime = 0.0f;
+	ActiveFireCameraShakeDuration = 0.0f;
 
 	ApplyCurrentMovementSpeed();
 	UpdateTargetFOV();
 	UpdateCrosshairVisibility();
 }
+
+
 
 void APGCharacter::UpdateTargetFOV()
 {
@@ -2189,7 +2208,6 @@ void APGCharacter::StartFire()
 
 		if (CurrentPhase != EPGMultiplayerMatchPhase::InProgress)
 		{
-			// PG TDM start fire phase gate
 			UE_LOG(
 				LogTemp,
 				Verbose,
@@ -2212,6 +2230,21 @@ void APGCharacter::StartFire()
 	}
 
 	bIsFiring = true;
+
+	if (IsADSCombatActive() && Controller)
+	{
+		bADSFireLockActive = true;
+		ADSFireLockRotation = Controller->GetControlRotation();
+		CurrentSpreadBloomDegrees = 0.0f;
+		PendingRecoilRecoveryPitch = 0.0f;
+		PendingRecoilRecoveryYaw = 0.0f;
+		CurrentFireCameraShakeTime = 0.0f;
+		ActiveFireCameraShakeDuration = 0.0f;
+	}
+	else
+	{
+		bADSFireLockActive = false;
+	}
 
 	if (bIsSprinting)
 	{
@@ -2261,6 +2294,8 @@ void APGCharacter::StartFire()
 
 	TryFire();
 }
+
+
 
 void APGCharacter::ServerReportPlayerBulletHit_Implementation(APGCharacter* TargetCharacter, float DamageAmount, bool bHeadshot)
 {
@@ -2322,12 +2357,15 @@ bool APGCharacter::ApplyBulletDamageToPlayerTarget(APGCharacter* TargetCharacter
 void APGCharacter::StopFire()
 {
 	bIsFiring = false;
+	bADSFireLockActive = false;
 
 	if (GetWorld())
 	{
 		GetWorldTimerManager().ClearTimer(SprintOutFireTimerHandle);
 	}
 }
+
+
 
 void APGCharacter::FireAfterSprintOutDelay()
 {
@@ -2398,44 +2436,18 @@ void APGCharacter::TryFire()
 
 void APGCharacter::Fire()
 {
-	// GrayWar ADS no-spray v2: ADS shots must stay camera-centered, not CS-style spray.
-	const bool bGrayWarADSNoSprayShot = bIsAiming && FirstPersonCamera;
-	const bool bGrayWarADSHadController = Controller != nullptr;
-	const FRotator GrayWarADSControlRotationBeforeShot = bGrayWarADSHadController ? Controller->GetControlRotation() : FRotator::ZeroRotator;
-
-	if (bGrayWarADSNoSprayShot)
+	UWorld* World = GetWorld();
+	if (!World || !FirstPersonCamera || bIsDead || bIsReloading || bIsSwitchingWeapon)
 	{
-		CurrentSpreadBloomDegrees = 0.0f;
-		CurrentFireCameraShakeTime = 0.0f;
-		ActiveFireCameraShakeDuration = 0.0f;
-		PendingRecoilRecoveryPitch = 0.0f;
-		PendingRecoilRecoveryYaw = 0.0f;
-		LastRecoilTime = -999.0f;
+		return;
 	}
 
-	// PG COD ADS hard true aim variables 108
-	const bool bPGCODADSTrueAim108 = ((bIsAiming) && FirstPersonCamera);
-	const FVector PGCODADSTrueAimStart108 = FirstPersonCamera ? FirstPersonCamera->GetComponentLocation() : FVector::ZeroVector;
-	const FVector PGCODADSTrueAimEnd108 = FirstPersonCamera ? (PGCODADSTrueAimStart108 + (FirstPersonCamera->GetForwardVector() * FireRange)) : FVector::ZeroVector;
-	// PG COD true aim compile fix 105C:
-	// Restores valid LineTrace arguments and keeps ADS trace on camera center.
-	// PG COD true aim trace policy note 105B:
-	// In ADS, bullet trace is forced to camera center/forward.
-	// This makes shots land where the ADS sight/camera is aiming, like COD.
-	// PG COD ADS true aim trace variables 105B
-	const bool bPGCODADSFireTrace = ((bIsAiming) && FirstPersonCamera);
-	const FVector PGCODADSFireTraceStart = FirstPersonCamera ? FirstPersonCamera->GetComponentLocation() : FVector::ZeroVector;
-	const FVector PGCODADSFireTraceEnd = FirstPersonCamera ? (PGCODADSFireTraceStart + (FirstPersonCamera->GetForwardVector() * 100000.0f)) : FVector::ZeroVector;
-	// PG COD true aim trace policy note:
-	// In ADS, bullet trace is forced to camera center/forward.
-	// This prevents CS-style recoil/spread where shots climb above the sight.
-	if (const APGMultiplayerGameState* PGGameState = GetWorld() ? GetWorld()->GetGameState<APGMultiplayerGameState>() : nullptr)
+	if (const APGMultiplayerGameState* PGGameState = World->GetGameState<APGMultiplayerGameState>())
 	{
 		const EPGMultiplayerMatchPhase CurrentPhase = PGGameState->GetMatchPhase();
 
 		if (CurrentPhase != EPGMultiplayerMatchPhase::InProgress)
 		{
-			// PG TDM phase fire gate
 			UE_LOG(
 				LogTemp,
 				Verbose,
@@ -2443,16 +2455,9 @@ void APGCharacter::Fire()
 				static_cast<int32>(CurrentPhase)
 			);
 
-						// PG TDM phase fire gate stop timer
 			StopFire();
-
-return;
+			return;
 		}
-	}
-
-	if (!FirstPersonCamera || !GetWorld() || bIsReloading || bIsSwitchingWeapon)
-	{
-		return;
 	}
 
 	if (CurrentAmmoInMagazine <= 0)
@@ -2460,9 +2465,17 @@ return;
 		return;
 	}
 
-		if (bPGCODADSTrueAim108)
+	const bool bADSCombatActive = IsADSCombatActive();
+
+	if (bADSCombatActive && Controller)
 	{
-		// PG COD ADS clear recoil spread before shot 108
+		if (!bADSFireLockActive)
+		{
+			bADSFireLockActive = true;
+			ADSFireLockRotation = Controller->GetControlRotation();
+		}
+
+		// Hard reset any old recoil/bloom state before the shot.
 		CurrentSpreadBloomDegrees = 0.0f;
 		CurrentFireCameraShakeTime = 0.0f;
 		ActiveFireCameraShakeDuration = 0.0f;
@@ -2470,7 +2483,8 @@ return;
 		PendingRecoilRecoveryYaw = 0.0f;
 		LastRecoilTime = -999.0f;
 	}
-CurrentAmmoInMagazine--;
+
+	CurrentAmmoInMagazine--;
 	ShotsFired++;
 
 	UE_LOG(LogTemp, Warning, TEXT("Ammo: %d / %d"), CurrentAmmoInMagazine, ReserveAmmo);
@@ -2478,29 +2492,10 @@ CurrentAmmoInMagazine--;
 	UpdateAmmoHUD();
 
 	ShowMuzzleFlash();
-	if (!(bIsAiming))
-	{
-		if (!bPGCODADSTrueAim108)
+
+	if (!bADSCombatActive)
 	{
 		StartFireCameraShake();
-	}
-	else
-	{
-		// PG COD ADS no StartFireCameraShake 108
-		CurrentFireCameraShakeTime = 0.0f;
-		ActiveFireCameraShakeDuration = 0.0f;
-	}
-	}
-	else
-	{
-		// PG COD ADS disables fire camera shake
-		CurrentFireCameraShakeTime = 0.0f;
-		ActiveFireCameraShakeDuration = 0.0f;
-
-		if (FirstPersonCamera)
-		{
-			FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset());
-		}
 	}
 
 	if (FireSound)
@@ -2514,89 +2509,81 @@ CurrentAmmoInMagazine--;
 		);
 	}
 
-	const FVector TraceStart = FirstPersonCamera->GetComponentLocation();
+	FVector TraceStart = FirstPersonCamera->GetComponentLocation();
+	FVector ShotDirection = FirstPersonCamera->GetForwardVector().GetSafeNormal();
 
-	float CurrentSpreadDegrees = (bPGCODADSFireTrace ? 0.0f : (((bIsAiming) ? 0.0f : ((bIsAiming ? 0.0f : (bIsSliding ? SprintSpreadDegrees : HipFireSpreadDegrees)))))); // PG COD ADS no random bullet spread // PG COD ADS zero spread variable // PG COD ADS zero spread variable 105B
-
-	if (bIsAiming)
+	if (bADSCombatActive)
 	{
-		CurrentSpreadDegrees = AimSpreadDegrees;
+		if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
+		{
+			FRotator ViewRotation;
+			PlayerController->GetPlayerViewPoint(TraceStart, ViewRotation);
+		}
+
+		ShotDirection = (bADSFireLockActive ? ADSFireLockRotation : (Controller ? Controller->GetControlRotation() : FirstPersonCamera->GetComponentRotation())).Vector().GetSafeNormal();
 	}
-	else if (bIsSprinting)
+	else
 	{
-		CurrentSpreadDegrees = SprintSpreadDegrees;
+		float CurrentSpreadDegrees = bIsSliding ? SprintSpreadDegrees : HipFireSpreadDegrees;
+
+		if (bIsSprinting)
+		{
+			CurrentSpreadDegrees = SprintSpreadDegrees;
+		}
+
+		const bool bIsOnGround =
+			GetCharacterMovement() &&
+			GetCharacterMovement()->IsMovingOnGround();
+
+		const float HorizontalSpeed = GetVelocity().Size2D();
+		const bool bIsMovingOnGround = bIsOnGround && HorizontalSpeed > 15.0f;
+		const bool bIsInAir = !bIsOnGround;
+
+		if (bIsInAir)
+		{
+			CurrentSpreadDegrees += AirSpreadPenaltyDegrees;
+		}
+		else if (bIsMovingOnGround)
+		{
+			CurrentSpreadDegrees += MoveSpreadPenaltyDegrees;
+		}
+
+		if (bIsCrouched && !bIsSprinting)
+		{
+			CurrentSpreadDegrees *= CrouchSpreadMultiplier;
+		}
+
+		CurrentSpreadDegrees += FMath::Abs(CurrentLeanDirection) * LeanSpreadPenaltyDegrees;
+		CurrentSpreadDegrees += CurrentSpreadBloomDegrees;
+
+		const float CurrentSpreadRadians = FMath::DegreesToRadians(FMath::Max(0.0f, CurrentSpreadDegrees));
+		if (CurrentSpreadRadians > KINDA_SMALL_NUMBER)
+		{
+			ShotDirection = FMath::VRandCone(ShotDirection, CurrentSpreadRadians).GetSafeNormal();
+		}
 	}
 
-	const bool bIsOnGround =
-		GetCharacterMovement() &&
-		GetCharacterMovement()->IsMovingOnGround();
-
-	const float HorizontalSpeed = GetVelocity().Size2D();
-	const bool bIsMovingOnGround = bIsOnGround && HorizontalSpeed > 15.0f;
-	const bool bIsInAir = !bIsOnGround;
-
-	if (bIsInAir)
-	{
-		CurrentSpreadDegrees += AirSpreadPenaltyDegrees;
-	}
-	else if (bIsMovingOnGround)
-	{
-		const float MovementSpreadMultiplier = (bPGCODADSFireTrace ? 0.0f : (((bIsAiming) ? 0.0f : ((bIsAiming ? 0.0f : (bIsAiming ? AimMovementSpreadMultiplier : 1.0f)))))); // PG COD ADS no random bullet spread // PG COD ADS zero spread variable // PG COD ADS zero spread variable 105B
-		CurrentSpreadDegrees += MoveSpreadPenaltyDegrees * MovementSpreadMultiplier;
-	}
-
-	if (bIsCrouched && !bIsSprinting)
-	{
-		CurrentSpreadDegrees *= CrouchSpreadMultiplier;
-	}
-
-	const float LeanSpreadMultiplier = (bPGCODADSFireTrace ? 0.0f : (((bIsAiming) ? 0.0f : ((bIsAiming ? 0.0f : (bIsAiming ? 0.35f : 1.0f)))))); // PG COD ADS no random bullet spread // PG COD ADS zero spread variable // PG COD ADS zero spread variable 105B
-	CurrentSpreadDegrees += FMath::Abs(CurrentLeanDirection) * LeanSpreadPenaltyDegrees * LeanSpreadMultiplier;
-
-	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
-	CurrentSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
-
-	
-	if (bIsAiming)
-	{
-		// PG COD ADS true zero spread final before radians
-		CurrentSpreadDegrees = 0.0f;
-		CurrentSpreadBloomDegrees = 0.0f;
-	}	if (bPGCODADSTrueAim108)
-	{
-		// PG COD ADS force zero final spread 108
-		CurrentSpreadDegrees = 0.0f;
-		CurrentSpreadBloomDegrees = 0.0f;
-	}
-const float CurrentSpreadRadians = (bPGCODADSFireTrace ? 0.0f : (((bIsAiming) ? 0.0f : ((bIsAiming ? 0.0f : (FMath::DegreesToRadians(CurrentSpreadDegrees))))))); // PG COD ADS no random bullet spread // PG COD ADS zero spread variable // PG COD ADS zero spread variable 105B
-	const FVector BaseShotDirection = FirstPersonCamera->GetForwardVector();
-
-	const FVector ShotDirection = FMath::VRandCone(
-		BaseShotDirection,
-		CurrentSpreadRadians
-	);
-
-	const FVector TraceEnd = ((bIsAiming) && FirstPersonCamera) ? (TraceStart + FirstPersonCamera->GetForwardVector() * FireRange) : (TraceStart + ShotDirection * FireRange); // PG COD ADS trace end uses camera forward final
+	const FVector TraceEnd = TraceStart + ShotDirection * FireRange;
 
 	FHitResult HitResult;
 
 	FCollisionQueryParams QueryParams;
 	QueryParams.AddIgnoredActor(this);
 
-	const bool bHit = GetWorld()->LineTraceSingleByChannel(
+	const bool bHit = World->LineTraceSingleByChannel(
 		HitResult,
-		bPGCODADSTrueAim108 ? PGCODADSTrueAimStart108 : TraceStart,
-		bPGCODADSTrueAim108 ? PGCODADSTrueAimEnd108 : TraceEnd,
+		TraceStart,
+		TraceEnd,
 		ECC_Visibility,
 		QueryParams
-	); // PG COD ADS absolute true aim LineTrace 108
+	);
 
 	if (bShowDebugFire)
 	{
-		const FVector DebugEnd = bHit ? HitResult.ImpactPoint : (bPGCODADSTrueAim108 ? PGCODADSTrueAimEnd108 : TraceEnd); // PG COD ADS debug uses true aim end 108
+		const FVector DebugEnd = bHit ? HitResult.ImpactPoint : TraceEnd;
 
 		DrawDebugLine(
-			GetWorld(),
+			World,
 			TraceStart,
 			DebugEnd,
 			bHit ? FColor::Green : FColor::Red,
@@ -2609,7 +2596,7 @@ const float CurrentSpreadRadians = (bPGCODADSFireTrace ? 0.0f : (((bIsAiming) ? 
 		if (bHit)
 		{
 			DrawDebugPoint(
-				GetWorld(),
+				World,
 				HitResult.ImpactPoint,
 				8.0f,
 				FColor::Yellow,
@@ -2710,34 +2697,34 @@ const float CurrentSpreadRadians = (bPGCODADSFireTrace ? 0.0f : (((bIsAiming) ? 
 				}
 			}
 			else if (APGDestructibleCover* DestructibleCover = Cast<APGDestructibleCover>(HitActor))
-		{
-			const float HitDistance = FVector::Dist(TraceStart, HitResult.ImpactPoint);
-			const float FinalDamage = CalculateWeaponDamageByDistance(HitDistance);
-
-			const bool bCoverDestroyed = DestructibleCover->ApplyBulletDamage(
-				FinalDamage,
-				HitResult.ImpactPoint,
-				HitResult.ImpactNormal,
-				this
-			);
-
-			if (FinalDamage > 0.0f)
 			{
-				ShotsHit++;
-				TotalDamageDealt += FinalDamage;
-				ShowHitMarker(false, false);
-				UpdateAmmoHUD();
+				const float HitDistance = FVector::Dist(TraceStart, HitResult.ImpactPoint);
+				const float FinalDamage = CalculateWeaponDamageByDistance(HitDistance);
 
-				UE_LOG(
-					LogTemp,
-					Warning,
-					TEXT("Destructible cover shot | Damage: %.1f | Destroyed: %s"),
+				const bool bCoverDestroyed = DestructibleCover->ApplyBulletDamage(
 					FinalDamage,
-					bCoverDestroyed ? TEXT("true") : TEXT("false")
+					HitResult.ImpactPoint,
+					HitResult.ImpactNormal,
+					this
 				);
+
+				if (FinalDamage > 0.0f)
+				{
+					ShotsHit++;
+					TotalDamageDealt += FinalDamage;
+					ShowHitMarker(false, false);
+					UpdateAmmoHUD();
+
+					UE_LOG(
+						LogTemp,
+						Warning,
+						TEXT("Destructible cover shot | Damage: %.1f | Destroyed: %s"),
+						FinalDamage,
+						bCoverDestroyed ? TEXT("true") : TEXT("false")
+					);
+				}
 			}
-		}
-else if (APGExplosiveBarrel* ExplosiveBarrel = Cast<APGExplosiveBarrel>(HitActor))
+			else if (APGExplosiveBarrel* ExplosiveBarrel = Cast<APGExplosiveBarrel>(HitActor))
 			{
 				const float HitDistance = FVector::Dist(TraceStart, HitResult.ImpactPoint);
 				const float FinalDamage = CalculateWeaponDamageByDistance(HitDistance);
@@ -2890,47 +2877,7 @@ else if (APGExplosiveBarrel* ExplosiveBarrel = Cast<APGExplosiveBarrel>(HitActor
 		}
 	}
 
-	if (bIsAiming)
-	{
-		CurrentSpreadBloomDegrees = 0.0f;
-	}
-	else
-	{
-		CurrentSpreadBloomDegrees = FMath::Min(
-			MaxSpreadBloomDegrees,
-			CurrentSpreadBloomDegrees + SpreadIncreasePerShot
-		);
-	}
-
-	 if (!(bIsAiming))
-
-	 {
-	if (!bPGCODADSTrueAim108)
-	{
-		ApplyRecoil();
-	}
-	else
-	{
-		// PG COD ADS hard skip ApplyRecoil 108
-		PendingRecoilRecoveryPitch = 0.0f;
-		PendingRecoilRecoveryYaw = 0.0f;
-	}
-
-	 } // PG COD skip old Fire recoil call during ADS
-	 if (!(bIsAiming))
-	 {
-	if (!bPGCODADSTrueAim108)
-	{
-		ApplyWeaponVisualRecoil();
-	}
-	else
-	{
-		// PG COD ADS hard skip ApplyWeaponVisualRecoil 108
-	}
-	 } // PG COD skip old Fire recoil call during ADS
-
-	// GrayWar ADS no-spray v2: final ADS lock after shot.
-	if (bGrayWarADSNoSprayShot)
+	if (bADSCombatActive)
 	{
 		CurrentSpreadBloomDegrees = 0.0f;
 		CurrentFireCameraShakeTime = 0.0f;
@@ -2939,23 +2886,36 @@ else if (APGExplosiveBarrel* ExplosiveBarrel = Cast<APGExplosiveBarrel>(HitActor
 		PendingRecoilRecoveryYaw = 0.0f;
 		LastRecoilTime = -999.0f;
 
-		if (bGrayWarADSHadController)
+		if (Controller && bADSFireLockActive)
 		{
-			Controller->SetControlRotation(GrayWarADSControlRotationBeforeShot);
-		}
-
-		if (WeaponMesh)
-		{
-			WeaponMesh->SetRelativeLocation(WeaponAimLocation);
-			WeaponMesh->SetRelativeRotation(WeaponAimRotation);
+			Controller->SetControlRotation(ADSFireLockRotation);
 		}
 
 		if (FirstPersonCamera)
 		{
 			FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset());
 		}
+
+		if (WeaponMesh && !bIsReloading && !bIsSwitchingWeapon)
+		{
+			WeaponMesh->SetRelativeLocation(WeaponAimLocation);
+			WeaponMesh->SetRelativeRotation(WeaponAimRotation);
+		}
+	}
+	else
+	{
+		CurrentSpreadBloomDegrees = FMath::Min(
+			MaxSpreadBloomDegrees,
+			CurrentSpreadBloomDegrees + SpreadIncreasePerShot
+		);
+
+		ApplyRecoil();
+		ApplyWeaponVisualRecoil();
 	}
 }
+
+
+
 
 void APGCharacter::UpdateStamina(float DeltaTime)
 {
@@ -3062,13 +3022,14 @@ float APGCharacter::CalculateWeaponDamageByDistance(float Distance) const
 
 float APGCharacter::CalculateCurrentSpreadDegreesForCrosshair() const
 {
+	if (IsADSCombatActive())
+	{
+		return 0.0f;
+	}
+
 	float ResultSpreadDegrees = bIsSliding ? SprintSpreadDegrees : HipFireSpreadDegrees;
 
-	if (bIsAiming)
-	{
-		ResultSpreadDegrees = AimSpreadDegrees;
-	}
-	else if (bIsSprinting)
+	if (bIsSprinting)
 	{
 		ResultSpreadDegrees = SprintSpreadDegrees;
 	}
@@ -3087,8 +3048,7 @@ float APGCharacter::CalculateCurrentSpreadDegreesForCrosshair() const
 	}
 	else if (bIsMovingOnGround)
 	{
-		const float MovementSpreadMultiplier = bIsAiming ? AimMovementSpreadMultiplier : 1.0f;
-		ResultSpreadDegrees += MoveSpreadPenaltyDegrees * MovementSpreadMultiplier;
+		ResultSpreadDegrees += MoveSpreadPenaltyDegrees;
 	}
 
 	if (bIsCrouched && !bIsSprinting)
@@ -3096,13 +3056,54 @@ float APGCharacter::CalculateCurrentSpreadDegreesForCrosshair() const
 		ResultSpreadDegrees *= CrouchSpreadMultiplier;
 	}
 
-	const float LeanSpreadMultiplier = bIsAiming ? 0.35f : 1.0f;
-	ResultSpreadDegrees += FMath::Abs(CurrentLeanDirection) * LeanSpreadPenaltyDegrees * LeanSpreadMultiplier;
-
-	const float BloomMultiplier = bIsAiming ? 0.35f : 1.0f;
-	ResultSpreadDegrees += CurrentSpreadBloomDegrees * BloomMultiplier;
+	ResultSpreadDegrees += FMath::Abs(CurrentLeanDirection) * LeanSpreadPenaltyDegrees;
+	ResultSpreadDegrees += CurrentSpreadBloomDegrees;
 
 	return FMath::Max(0.0f, ResultSpreadDegrees);
+}
+
+
+
+bool APGCharacter::IsADSCombatActive() const
+{
+	if (bIsDead || bIsReloading || bIsSwitchingWeapon || bIsSliding)
+	{
+		return false;
+	}
+
+	if (bIsAiming)
+	{
+		return true;
+	}
+
+	if (TargetFOV <= AimFOV + 0.5f)
+	{
+		return true;
+	}
+
+	if (FirstPersonCamera)
+	{
+		const float MidFOV = (NormalFOV + AimFOV) * 0.5f;
+		if (FirstPersonCamera->FieldOfView <= MidFOV)
+		{
+			return true;
+		}
+	}
+
+	if (WeaponMesh && !bIsSprinting)
+	{
+		const float AimLocationDistance = FVector::Dist(WeaponMesh->GetRelativeLocation(), WeaponAimLocation);
+		const float AimRotationDistance = FMath::Abs((WeaponMesh->GetRelativeRotation() - WeaponAimRotation).GetNormalized().Pitch) +
+			FMath::Abs((WeaponMesh->GetRelativeRotation() - WeaponAimRotation).GetNormalized().Yaw) +
+			FMath::Abs((WeaponMesh->GetRelativeRotation() - WeaponAimRotation).GetNormalized().Roll);
+
+		if (AimLocationDistance <= 6.0f && AimRotationDistance <= 8.0f)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 void APGCharacter::StartSpawnProtection()
@@ -3313,9 +3314,8 @@ void APGCharacter::UpdateCrosshairVisual(float DeltaTime)
 
 void APGCharacter::UpdateSpreadBloom(float DeltaTime)
 {
-	if (bIsAiming)
+	if (IsADSCombatActive())
 	{
-		// GrayWar ADS no-spray v2: no ADS bloom accumulation.
 		CurrentSpreadBloomDegrees = 0.0f;
 		return;
 	}
@@ -3333,6 +3333,9 @@ void APGCharacter::UpdateSpreadBloom(float DeltaTime)
 		CurrentSpreadBloomDegrees - RecoveryAmount
 	);
 }
+
+
+
 
 void APGCharacter::UpdateMagazineVisualReload(float DeltaTime)
 {
@@ -4266,9 +4269,8 @@ void APGCharacter::FinishReload()
 
 void APGCharacter::ApplyRecoil()
 {
-	if (bIsAiming)
+	if (IsADSCombatActive())
 	{
-		// GrayWar ADS no-spray v2: ADS does not push the camera upward.
 		PendingRecoilRecoveryPitch = 0.0f;
 		PendingRecoilRecoveryYaw = 0.0f;
 		LastRecoilTime = -999.0f;
@@ -4290,25 +4292,36 @@ void APGCharacter::ApplyRecoil()
 	}
 }
 
+
+
+
 void APGCharacter::ApplyWeaponVisualRecoil()
 {
+	if (IsADSCombatActive())
+	{
+		if (WeaponMesh && !bIsReloading && !bIsSwitchingWeapon)
+		{
+			WeaponMesh->SetRelativeLocation(WeaponAimLocation);
+			WeaponMesh->SetRelativeRotation(WeaponAimRotation);
+		}
+		return;
+	}
+
 	if (!WeaponMesh || bIsReloading || bIsSwitchingWeapon)
 	{
 		return;
 	}
 
-	if (bIsAiming)
-	{
-		// GrayWar ADS no-spray v2: viewmodel stays locked to ADS sight.
-		WeaponMesh->SetRelativeLocation(WeaponAimLocation);
-		WeaponMesh->SetRelativeRotation(WeaponAimRotation);
-		return;
-	}
-
 	const bool bUseSprintPose = bIsSprinting;
 
-	FVector BaseLocation = bUseSprintPose ? WeaponSprintLocation : WeaponRestLocation;
-	FRotator BaseRotation = bUseSprintPose ? WeaponSprintRotation : WeaponRestRotation;
+	FVector BaseLocation = WeaponRestLocation;
+	FRotator BaseRotation = WeaponRestRotation;
+
+	if (bUseSprintPose)
+	{
+		BaseLocation = WeaponSprintLocation;
+		BaseRotation = WeaponSprintRotation;
+	}
 
 	const FVector RecoilLocation = BaseLocation + FVector(
 		WeaponVisualKickBack,
@@ -4316,15 +4329,23 @@ void APGCharacter::ApplyWeaponVisualRecoil()
 		WeaponVisualKickUp
 	);
 
+	const float RandomYaw = FMath::FRandRange(
+		-WeaponVisualYawKick,
+		WeaponVisualYawKick
+	);
+
 	const FRotator RecoilRotation = BaseRotation + FRotator(
 		WeaponVisualPitchKick,
-		FMath::FRandRange(-WeaponVisualYawKick, WeaponVisualYawKick),
+		RandomYaw,
 		0.0f
 	);
 
 	WeaponMesh->SetRelativeLocation(RecoilLocation);
 	WeaponMesh->SetRelativeRotation(RecoilRotation);
 }
+
+
+
 
 void APGCharacter::PlayReloadSound()
 {
@@ -4653,9 +4674,8 @@ void APGCharacter::HideMuzzleFlash()
 
 void APGCharacter::StartFireCameraShake()
 {
-	if (bIsAiming)
+	if (IsADSCombatActive())
 	{
-		// GrayWar ADS no-spray v2: no fire camera shake while ADS.
 		CurrentFireCameraShakeTime = 0.0f;
 		ActiveFireCameraShakeDuration = 0.0f;
 		return;
@@ -4670,14 +4690,22 @@ void APGCharacter::StartFireCameraShake()
 	CurrentFireCameraShakeTime = FireCameraShakeDuration;
 }
 
+
+
+
 void APGCharacter::UpdateRecoilRecovery(float DeltaTime)
 {
-	if (bIsAiming)
+	if (IsADSCombatActive())
 	{
-		// GrayWar ADS no-spray v2: no camera recovery movement while ADS.
 		PendingRecoilRecoveryPitch = 0.0f;
 		PendingRecoilRecoveryYaw = 0.0f;
 		LastRecoilTime = -999.0f;
+
+		if (Controller && bADSFireLockActive)
+		{
+			Controller->SetControlRotation(ADSFireLockRotation);
+		}
+
 		return;
 	}
 
@@ -4735,6 +4763,9 @@ void APGCharacter::UpdateRecoilRecovery(float DeltaTime)
 	}
 }
 
+
+
+
 void APGCharacter::UpdateLean(float DeltaTime)
 {
 	CurrentLeanDirection = FMath::FInterpTo(
@@ -4762,17 +4793,21 @@ FVector APGCharacter::GetLeanCameraOffset() const
 
 void APGCharacter::UpdateFireCameraShake(float DeltaTime)
 {
-	if (!FirstPersonCamera)
+	if (IsADSCombatActive())
 	{
+		CurrentFireCameraShakeTime = 0.0f;
+		ActiveFireCameraShakeDuration = 0.0f;
+
+		if (FirstPersonCamera)
+		{
+			FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset());
+		}
+
 		return;
 	}
 
-	if (bIsAiming)
+	if (!FirstPersonCamera)
 	{
-		// GrayWar ADS no-spray v2: ADS camera must stay locked to sight.
-		CurrentFireCameraShakeTime = 0.0f;
-		ActiveFireCameraShakeDuration = 0.0f;
-		FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset());
 		return;
 	}
 
@@ -4813,3 +4848,5 @@ void APGCharacter::UpdateFireCameraShake(float DeltaTime)
 
 	FirstPersonCamera->SetRelativeLocation(CameraRestLocation + GetLeanCameraOffset() + ShakeLocationOffset);
 }
+
+

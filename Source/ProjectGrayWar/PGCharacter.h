@@ -446,6 +446,9 @@ private:
 	bool bIsFiring;
 	bool bIsSprinting;
 	bool bIsAiming;
+	bool bADSFireLockActive;
+	FRotator ADSFireLockRotation;
+	float LastManualLookInputTime;
 
 	// Accuracy / Spread runtime values
 	float HipFireSpreadDegrees;
@@ -687,6 +690,7 @@ private:
 	void StopFire();
 	void TryFire();
 	void Fire();
+	bool IsADSCombatActive() const;
 
 	UFUNCTION(Server, Reliable)
 	void ServerReportPlayerBulletHit(APGCharacter* TargetCharacter, float DamageAmount, bool bHeadshot);
