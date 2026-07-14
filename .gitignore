@@ -27,3 +27,5 @@ Thumbs.db
 _GrayWarBackups/
 Source/**/Backup_*/
 Source/**/Backup*/
+*.rar
+*.zip
