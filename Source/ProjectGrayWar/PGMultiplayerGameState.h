@@ -48,6 +48,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Score")
 	FString GetLeadingTeamDisplayName() const;
+	void EvaluateScorePressureForTeam(EPGTeam Team);
+	void ResetScorePressureBuckets();
+	int32 GetScorePressureBucketForTeam(EPGTeam Team) const;
+	void SetScorePressureBucketForTeam(EPGTeam Team, int32 NewBucket);
+	FString GetTeamAnnouncementName(EPGTeam Team) const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	void SetRoundNumber(int32 NewRoundNumber);
 
@@ -85,6 +90,8 @@ protected:
 	EPGTeam CurrentLeadingTeam;
 	UPROPERTY(ReplicatedUsing = OnRep_KillFeedMessages, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|KillFeed")
 	TArray<FString> KillFeedMessages;
+	int32 TeamOneScorePressureBucket;
+	int32 TeamTwoScorePressureBucket;
 	UPROPERTY(ReplicatedUsing = OnRep_RoundNumber, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
 	int32 RoundNumber;
 

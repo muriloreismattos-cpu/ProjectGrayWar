@@ -10,6 +10,8 @@ APGMultiplayerGameState::APGMultiplayerGameState()
 	TeamTwoScore = 0;
 	VictoryTargetScore = 75;
 	CurrentLeadingTeam = EPGTeam::Neutral;
+	TeamOneScorePressureBucket = 0;
+	TeamTwoScorePressureBucket = 0;
 	RoundNumber = 0;
 	LastWinningTeam = EPGTeam::Neutral;
 	SetReplicates(true);
@@ -87,7 +89,9 @@ void APGMultiplayerGameState::AddTeamScore(EPGTeam Team, int32 Amount)
 		}
 	}
 
-	// PG TDM lead status updated by score
+	EvaluateScorePressureForTeam(Team);
+
+	// PG TDM score pressure evaluated by score
 }
 int32 APGMultiplayerGameState::GetTeamScore(EPGTeam Team) const{ if(Team==EPGTeam::TeamOne){return TeamOneScore;} if(Team==EPGTeam::TeamTwo){return TeamTwoScore;} return 0; }
 
@@ -115,8 +119,9 @@ void APGMultiplayerGameState::ResetTeamScores()
 	TeamOneScore = 0;
 	TeamTwoScore = 0;
 	CurrentLeadingTeam = EPGTeam::Neutral;
+	ResetScorePressureBuckets();
 
-	// PG TDM lead status reset with scores
+	// PG TDM score pressure reset with scores
 }
 void APGMultiplayerGameState::SetVictoryTargetScore(int32 NewVictoryTargetScore)
 {
@@ -170,6 +175,118 @@ FString APGMultiplayerGameState::GetLeadingTeamDisplayName() const
 void APGMultiplayerGameState::OnRep_CurrentLeadingTeam(){}
 
 // PG TDM lead status helpers
+
+void APGMultiplayerGameState::EvaluateScorePressureForTeam(EPGTeam Team)
+{
+	if (Team != EPGTeam::TeamOne && Team != EPGTeam::TeamTwo)
+	{
+		return;
+	}
+
+	const int32 Target = FMath::Max(1, VictoryTargetScore);
+	const int32 Score = GetTeamScore(Team);
+
+	int32 NewBucket = 0;
+
+	if (Score >= FMath::Max(1, Target - 1))
+	{
+		NewBucket = 3;
+	}
+	else if (Score >= FMath::CeilToInt(static_cast<float>(Target) * 0.75f))
+	{
+		NewBucket = 2;
+	}
+	else if (Score >= FMath::CeilToInt(static_cast<float>(Target) * 0.50f))
+	{
+		NewBucket = 1;
+	}
+
+	const int32 OldBucket = GetScorePressureBucketForTeam(Team);
+
+	if (NewBucket <= OldBucket)
+	{
+		return;
+	}
+
+	SetScorePressureBucketForTeam(Team, NewBucket);
+
+	const FString TeamName = GetTeamAnnouncementName(Team);
+
+	switch (NewBucket)
+	{
+	case 1:
+		AddKillFeedMessage(FString::Printf(TEXT("%s HALFWAY TO VICTORY"), *TeamName));
+		break;
+
+	case 2:
+		AddKillFeedMessage(FString::Printf(TEXT("%s CLOSING IN"), *TeamName));
+		break;
+
+	case 3:
+		AddKillFeedMessage(FString::Printf(TEXT("%s MATCH POINT"), *TeamName));
+		break;
+
+	default:
+		break;
+	}
+
+	// PG TDM score pressure alert
+}
+
+void APGMultiplayerGameState::ResetScorePressureBuckets()
+{
+	TeamOneScorePressureBucket = 0;
+	TeamTwoScorePressureBucket = 0;
+}
+
+int32 APGMultiplayerGameState::GetScorePressureBucketForTeam(EPGTeam Team) const
+{
+	switch (Team)
+	{
+	case EPGTeam::TeamOne:
+		return TeamOneScorePressureBucket;
+
+	case EPGTeam::TeamTwo:
+		return TeamTwoScorePressureBucket;
+
+	default:
+		return 0;
+	}
+}
+
+void APGMultiplayerGameState::SetScorePressureBucketForTeam(EPGTeam Team, int32 NewBucket)
+{
+	switch (Team)
+	{
+	case EPGTeam::TeamOne:
+		TeamOneScorePressureBucket = NewBucket;
+		break;
+
+	case EPGTeam::TeamTwo:
+		TeamTwoScorePressureBucket = NewBucket;
+		break;
+
+	default:
+		break;
+	}
+}
+
+FString APGMultiplayerGameState::GetTeamAnnouncementName(EPGTeam Team) const
+{
+	switch (Team)
+	{
+	case EPGTeam::TeamOne:
+		return TEXT("TEAM ONE");
+
+	case EPGTeam::TeamTwo:
+		return TEXT("TEAM TWO");
+
+	default:
+		return TEXT("TEAM");
+	}
+}
+
+// PG TDM score pressure helpers
 TArray<FPGScoreboardEntry> APGMultiplayerGameState::BuildScoreboardEntries() const
 {
 	TArray<FPGScoreboardEntry> Entries;
