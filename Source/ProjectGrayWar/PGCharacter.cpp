@@ -40,6 +40,282 @@
 #include "PGExplosiveBarrel.h"
 #include "PGDestructibleCover.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "UObject/UnrealType.h"
+#include "UObject/SoftObjectPtr.h"
+#include "Math/UnrealMathUtility.h"
+#include <initializer_list>
+#include "UObject/UObjectGlobals.h"
+
+namespace
+{
+	bool PG55BReadNumericConfigProperty(const FPGWeaponConfig& Config, FProperty* Property, float& OutValue)
+	{
+		if (!Property)
+		{
+			return false;
+		}
+
+		if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+		{
+			OutValue = FloatProperty->GetPropertyValue_InContainer(&Config);
+			return true;
+		}
+
+		if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+		{
+			OutValue = static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(&Config));
+			return true;
+		}
+
+		if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+		{
+			OutValue = static_cast<float>(IntProperty->GetPropertyValue_InContainer(&Config));
+			return true;
+		}
+
+		return false;
+	}
+
+	bool PG55BWriteNumericConfigProperty(FPGWeaponConfig& Config, FProperty* Property, float NewValue)
+	{
+		if (!Property)
+		{
+			return false;
+		}
+
+		if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+		{
+			FloatProperty->SetPropertyValue_InContainer(&Config, NewValue);
+			return true;
+		}
+
+		if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+		{
+			DoubleProperty->SetPropertyValue_InContainer(&Config, static_cast<double>(NewValue));
+			return true;
+		}
+
+		if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+		{
+			IntProperty->SetPropertyValue_InContainer(&Config, FMath::RoundToInt(NewValue));
+			return true;
+		}
+
+		return false;
+	}
+
+	bool PG55BNameContainsAny(const FString& LowerName, std::initializer_list<const TCHAR*> Tokens)
+	{
+		for (const TCHAR* Token : Tokens)
+		{
+			if (Token && LowerName.Contains(FString(Token).ToLower()))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG55BScaleNumericFieldsBySemanticName(
+		FPGWeaponConfig& Config,
+		std::initializer_list<const TCHAR*> RequiredAnyTokens,
+		std::initializer_list<const TCHAR*> ExtraAnyTokens,
+		std::initializer_list<const TCHAR*> ExcludedTokens,
+		float Multiplier,
+		const FString& DebugReason)
+	{
+		bool bChangedAny = false;
+
+		for (TFieldIterator<FProperty> It(FPGWeaponConfig::StaticStruct()); It; ++It)
+		{
+			FProperty* Property = *It;
+			if (!Property)
+			{
+				continue;
+			}
+
+			const FString LowerName = Property->GetName().ToLower();
+
+			if (!PG55BNameContainsAny(LowerName, RequiredAnyTokens))
+			{
+				continue;
+			}
+
+			if (ExtraAnyTokens.size() > 0 && !PG55BNameContainsAny(LowerName, ExtraAnyTokens))
+			{
+				continue;
+			}
+
+			if (PG55BNameContainsAny(LowerName, ExcludedTokens))
+			{
+				continue;
+			}
+
+			float OldValue = 0.0f;
+			if (!PG55BReadNumericConfigProperty(Config, Property, OldValue))
+			{
+				continue;
+			}
+
+			const float NewValue = OldValue * Multiplier;
+			if (PG55BWriteNumericConfigProperty(Config, Property, NewValue))
+			{
+				bChangedAny = true;
+				UE_LOG(LogTemp, Warning, TEXT("Package55B modified %s: %s %.3f -> %.3f"), *DebugReason, *Property->GetName(), OldValue, NewValue);
+			}
+		}
+
+		return bChangedAny;
+	}
+
+	bool PG55BAddNumericFieldsBySemanticName(
+		FPGWeaponConfig& Config,
+		std::initializer_list<const TCHAR*> RequiredAnyTokens,
+		std::initializer_list<const TCHAR*> ExcludedTokens,
+		float Addend,
+		const FString& DebugReason)
+	{
+		bool bChangedAny = false;
+
+		for (TFieldIterator<FProperty> It(FPGWeaponConfig::StaticStruct()); It; ++It)
+		{
+			FProperty* Property = *It;
+			if (!Property)
+			{
+				continue;
+			}
+
+			const FString LowerName = Property->GetName().ToLower();
+
+			if (!PG55BNameContainsAny(LowerName, RequiredAnyTokens))
+			{
+				continue;
+			}
+
+			if (PG55BNameContainsAny(LowerName, ExcludedTokens))
+			{
+				continue;
+			}
+
+			float OldValue = 0.0f;
+			if (!PG55BReadNumericConfigProperty(Config, Property, OldValue))
+			{
+				continue;
+			}
+
+			const float NewValue = OldValue + Addend;
+			if (PG55BWriteNumericConfigProperty(Config, Property, NewValue))
+			{
+				bChangedAny = true;
+				UE_LOG(LogTemp, Warning, TEXT("Package55B modified %s: %s %.3f -> %.3f"), *DebugReason, *Property->GetName(), OldValue, NewValue);
+			}
+		}
+
+		return bChangedAny;
+	}
+bool PG55BApplyModifierAssetToConfig(UObject* ModifierAsset, FPGWeaponConfig& Config, int32 SlotIndex, bool bPerk)
+	{
+		if (!ModifierAsset)
+		{
+			return false;
+		}
+
+		const FString AssetName = ModifierAsset->GetName();
+		const FString LowerAssetName = AssetName.ToLower();
+		bool bApplied = false;
+
+		if (LowerAssetName.Contains(TEXT("quickdraw")) || LowerAssetName.Contains(TEXT("quick_draw")))
+		{
+			// Package55C semantic rule:
+			// Time/Duration/Delay fields get smaller. Speed/Rate/Interp fields get bigger.
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("ads"), TEXT("aim") }, { TEXT("time"), TEXT("duration"), TEXT("delay") }, { TEXT("damage"), TEXT("speed"), TEXT("rate") }, 0.80f, TEXT("Quickdraw ADS Time"));
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("sprintout"), TEXT("sprint_out") }, { TEXT("delay"), TEXT("time"), TEXT("duration") }, { TEXT("damage"), TEXT("speed"), TEXT("rate") }, 0.80f, TEXT("Quickdraw SprintOut Delay"));
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("switch"), TEXT("equip") }, { TEXT("time"), TEXT("duration"), TEXT("delay") }, { TEXT("damage"), TEXT("speed"), TEXT("rate"), TEXT("interp") }, 0.85f, TEXT("Quickdraw Switch Time"));
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("switch"), TEXT("equip") }, { TEXT("speed"), TEXT("rate"), TEXT("interp") }, { TEXT("damage"), TEXT("time"), TEXT("duration"), TEXT("delay") }, 1.15f, TEXT("Quickdraw Switch Speed"));
+		}
+		else if (LowerAssetName.Contains(TEXT("reddot")) || LowerAssetName.Contains(TEXT("red_dot")) || LowerAssetName.Contains(TEXT("red dot")))
+		{
+			// Accuracy penalties/spread values go down.
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("spread"), TEXT("bloom"), TEXT("sway") }, {}, { TEXT("damage"), TEXT("speed"), TEXT("recovery"), TEXT("rate"), TEXT("interp") }, 0.85f, TEXT("RedDot Accuracy Penalty"));
+			// Recovery speed/rate goes up.
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("spread"), TEXT("bloom"), TEXT("sway") }, { TEXT("speed"), TEXT("recovery"), TEXT("rate") }, { TEXT("damage"), TEXT("time"), TEXT("duration"), TEXT("delay") }, 1.15f, TEXT("RedDot Accuracy Recovery Speed"));
+		}
+		else if (LowerAssetName.Contains(TEXT("fasthands")) || LowerAssetName.Contains(TEXT("fast_hands")) || LowerAssetName.Contains(TEXT("fast hands")))
+		{
+			// Reload/switch durations go down.
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("reload") }, { TEXT("time"), TEXT("duration"), TEXT("delay") }, { TEXT("damage"), TEXT("speed"), TEXT("rate") }, 0.75f, TEXT("FastHands Reload Time"));
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("switch"), TEXT("equip") }, { TEXT("time"), TEXT("duration"), TEXT("delay") }, { TEXT("damage"), TEXT("speed"), TEXT("rate"), TEXT("interp") }, 0.80f, TEXT("FastHands Switch Time"));
+			// Speed/rate/interp values go up.
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("reload") }, { TEXT("speed"), TEXT("rate"), TEXT("interp") }, { TEXT("damage"), TEXT("time"), TEXT("duration"), TEXT("delay") }, 1.25f, TEXT("FastHands Reload Speed"));
+			bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("switch"), TEXT("equip") }, { TEXT("speed"), TEXT("rate"), TEXT("interp") }, { TEXT("damage"), TEXT("time"), TEXT("duration"), TEXT("delay") }, 1.20f, TEXT("FastHands Switch Speed"));
+		}
+
+		// Generic explicit multiplier support if the Data Asset later gains fields.
+		for (TFieldIterator<FProperty> It(ModifierAsset->GetClass()); It; ++It)
+		{
+			FProperty* Property = *It;
+			if (!Property)
+			{
+				continue;
+			}
+
+			const FString LowerPropName = Property->GetName().ToLower();
+			float Value = 0.0f;
+			bool bHasNumericValue = false;
+
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				Value = FloatProperty->GetPropertyValue_InContainer(ModifierAsset);
+				bHasNumericValue = true;
+			}
+			else if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				Value = static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(ModifierAsset));
+				bHasNumericValue = true;
+			}
+			else if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				Value = static_cast<float>(IntProperty->GetPropertyValue_InContainer(ModifierAsset));
+				bHasNumericValue = true;
+			}
+
+			if (!bHasNumericValue)
+			{
+				continue;
+			}
+
+			if (LowerPropName.Contains(TEXT("reload")) && LowerPropName.Contains(TEXT("mult")))
+			{
+				bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("reload") }, { TEXT("time"), TEXT("duration"), TEXT("delay") }, { TEXT("damage"), TEXT("speed"), TEXT("rate") }, Value, TEXT("Explicit ReloadTimeMultiplier"));
+			}
+			else if ((LowerPropName.Contains(TEXT("ads")) || LowerPropName.Contains(TEXT("aim"))) && LowerPropName.Contains(TEXT("mult")))
+			{
+				bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("ads"), TEXT("aim") }, { TEXT("time"), TEXT("duration"), TEXT("delay") }, { TEXT("damage"), TEXT("speed"), TEXT("rate") }, Value, TEXT("Explicit ADSTimeMultiplier"));
+			}
+			else if (LowerPropName.Contains(TEXT("spread")) && LowerPropName.Contains(TEXT("mult")))
+			{
+				bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("spread"), TEXT("bloom"), TEXT("sway") }, {}, { TEXT("damage"), TEXT("speed"), TEXT("recovery"), TEXT("rate"), TEXT("interp") }, Value, TEXT("Explicit SpreadMultiplier"));
+			}
+			else if (LowerPropName.Contains(TEXT("recoil")) && LowerPropName.Contains(TEXT("mult")))
+			{
+				bApplied |= PG55BScaleNumericFieldsBySemanticName(Config, { TEXT("recoil") }, {}, { TEXT("damage"), TEXT("speed"), TEXT("recovery"), TEXT("rate"), TEXT("interp") }, Value, TEXT("Explicit RecoilMultiplier"));
+			}
+			else if (LowerPropName.Contains(TEXT("mag")) && LowerPropName.Contains(TEXT("bonus")))
+			{
+				bApplied |= PG55BAddNumericFieldsBySemanticName(Config, { TEXT("mag"), TEXT("clip") }, { TEXT("damage") }, Value, TEXT("Explicit MagazineBonus"));
+			}
+			else if (LowerPropName.Contains(TEXT("reserve")) && LowerPropName.Contains(TEXT("bonus")))
+			{
+				bApplied |= PG55BAddNumericFieldsBySemanticName(Config, { TEXT("reserve") }, { TEXT("damage") }, Value, TEXT("Explicit ReserveBonus"));
+			}
+		}
+
+		UE_LOG(LogTemp, Warning, TEXT("Package55C %s applied to slot %d: %s | ChangedStats: %s"), bPerk ? TEXT("perk") : TEXT("attachment"), SlotIndex, *AssetName, bApplied ? TEXT("YES") : TEXT("NO_MATCHING_RUNTIME_FIELDS"));
+		return bApplied;
+	}
+
+}
 
 
 // PG COD recoil policy note:
@@ -3967,6 +4243,12 @@ void APGCharacter::InitializeWeaponInventory()
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Weapon inventory initialized with %d weapon(s)"), WeaponInventory.Num());
+
+
+	// Package54: apply COD Weapon Data Assets after fallback inventory is built.
+
+	PGApplyCODWeaponDataAssetsToRuntimeInventory();
+
 }
 
 void APGCharacter::EquipWeaponSlot1()
@@ -5058,7 +5340,8 @@ void APGCharacter::PGResetAmmoForNewLife()
 	{
 		ClientPGApplyAmmoResetForNewLife(NewMagazineAmmo, NewReserveAmmo);
 	}
-}
+}
+
 
 void APGCharacter::ClientPGApplyAmmoResetForNewLife_Implementation(int32 NewMagazineAmmo, int32 NewReserveAmmo)
 {
@@ -5066,6 +5349,803 @@ void APGCharacter::ClientPGApplyAmmoResetForNewLife_Implementation(int32 NewMaga
 	CurrentAmmoInMagazine = FMath::Max(1, NewMagazineAmmo);
 	ReserveAmmo = FMath::Max(0, NewReserveAmmo);
 	UpdateAmmoHUD();
-}
+}
 
+namespace
+{
+	FString PG54CleanAssetName(const UObject* Asset)
+	{
+		if (!Asset)
+		{
+			return TEXT("Weapon");
+		}
 
+		FString Name = Asset->GetName();
+		Name.RemoveFromStart(TEXT("DA_"));
+		Name.RemoveFromStart(TEXT("BP_"));
+		Name = Name.Replace(TEXT("_"), TEXT(" "));
+		return Name;
+	}
+
+	UObject* PG54GetObjectAssetProperty(const UObject* Owner, std::initializer_list<const TCHAR*> PropertyNames)
+	{
+		if (!Owner)
+		{
+			return nullptr;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			if (!Name)
+			{
+				continue;
+			}
+
+			FProperty* Property = FindFProperty<FProperty>(Owner->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(Property))
+			{
+				return ObjectProperty->GetObjectPropertyValue_InContainer(Owner);
+			}
+
+			if (FSoftObjectProperty* SoftObjectProperty = CastField<FSoftObjectProperty>(Property))
+			{
+				const FSoftObjectPtr SoftObject = SoftObjectProperty->GetPropertyValue_InContainer(Owner);
+				return SoftObject.LoadSynchronous();
+			}
+		}
+
+		return nullptr;
+	}
+
+	FString PG54ReadStringFromObject(const UObject* Object, std::initializer_list<const TCHAR*> PropertyNames, const FString& DefaultValue)
+	{
+		if (!Object)
+		{
+			return DefaultValue;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FStrProperty* StringProperty = CastField<FStrProperty>(Property))
+			{
+				const FString Value = StringProperty->GetPropertyValue_InContainer(Object);
+				if (!Value.IsEmpty())
+				{
+					return Value;
+				}
+			}
+			else if (FNameProperty* NameProperty = CastField<FNameProperty>(Property))
+			{
+				const FString Value = NameProperty->GetPropertyValue_InContainer(Object).ToString();
+				if (!Value.IsEmpty() && Value != TEXT("None"))
+				{
+					return Value;
+				}
+			}
+			else if (FTextProperty* TextProperty = CastField<FTextProperty>(Property))
+			{
+				const FString Value = TextProperty->GetPropertyValue_InContainer(Object).ToString();
+				if (!Value.IsEmpty())
+				{
+					return Value;
+				}
+			}
+		}
+
+		return DefaultValue;
+	}
+
+	float PG54ReadFloatFromObject(const UObject* Object, std::initializer_list<const TCHAR*> PropertyNames, float DefaultValue, bool& bFound)
+	{
+		bFound = false;
+
+		if (!Object)
+		{
+			return DefaultValue;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				bFound = true;
+				return FloatProperty->GetPropertyValue_InContainer(Object);
+			}
+			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				bFound = true;
+				return static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(Object));
+			}
+			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				bFound = true;
+				return static_cast<float>(IntProperty->GetPropertyValue_InContainer(Object));
+			}
+			if (FUInt32Property* UIntProperty = CastField<FUInt32Property>(Property))
+			{
+				bFound = true;
+				return static_cast<float>(UIntProperty->GetPropertyValue_InContainer(Object));
+			}
+		}
+
+		return DefaultValue;
+	}
+
+	int32 PG54ReadIntFromObject(const UObject* Object, std::initializer_list<const TCHAR*> PropertyNames, int32 DefaultValue, bool& bFound)
+	{
+		bool bFloatFound = false;
+		const float Value = PG54ReadFloatFromObject(Object, PropertyNames, static_cast<float>(DefaultValue), bFloatFound);
+		bFound = bFloatFound;
+		return FMath::RoundToInt(Value);
+	}
+
+	bool PG54ReadBoolFromObject(const UObject* Object, std::initializer_list<const TCHAR*> PropertyNames, bool DefaultValue, bool& bFound)
+	{
+		bFound = false;
+
+		if (!Object)
+		{
+			return DefaultValue;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FBoolProperty* BoolProperty = CastField<FBoolProperty>(Property))
+			{
+				bFound = true;
+				return BoolProperty->GetPropertyValue_InContainer(Object);
+			}
+		}
+
+		return DefaultValue;
+	}
+
+	bool PG54SetConfigString(FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, const FString& Value)
+	{
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(FPGWeaponConfig::StaticStruct(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FStrProperty* StringProperty = CastField<FStrProperty>(Property))
+			{
+				StringProperty->SetPropertyValue_InContainer(&Config, Value);
+				return true;
+			}
+			if (FNameProperty* NameProperty = CastField<FNameProperty>(Property))
+			{
+				NameProperty->SetPropertyValue_InContainer(&Config, FName(*Value));
+				return true;
+			}
+			if (FTextProperty* TextProperty = CastField<FTextProperty>(Property))
+			{
+				TextProperty->SetPropertyValue_InContainer(&Config, FText::FromString(Value));
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG54SetConfigFloat(FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, float Value)
+	{
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(FPGWeaponConfig::StaticStruct(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				FloatProperty->SetPropertyValue_InContainer(&Config, Value);
+				return true;
+			}
+			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				DoubleProperty->SetPropertyValue_InContainer(&Config, static_cast<double>(Value));
+				return true;
+			}
+			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				IntProperty->SetPropertyValue_InContainer(&Config, FMath::RoundToInt(Value));
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG54SetConfigBool(FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, bool Value)
+	{
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(FPGWeaponConfig::StaticStruct(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FBoolProperty* BoolProperty = CastField<FBoolProperty>(Property))
+			{
+				BoolProperty->SetPropertyValue_InContainer(&Config, Value);
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	int32 PG54ReadIntFromConfig(const FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, int32 DefaultValue)
+	{
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(FPGWeaponConfig::StaticStruct(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				return IntProperty->GetPropertyValue_InContainer(&Config);
+			}
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				return FMath::RoundToInt(FloatProperty->GetPropertyValue_InContainer(&Config));
+			}
+			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				return FMath::RoundToInt(static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(&Config)));
+			}
+		}
+
+		return DefaultValue;
+	}
+
+	void PG54ApplyWeaponDataAssetToConfig(const UObject* WeaponAsset, FPGWeaponConfig& Config, int32 SlotIndex)
+	{
+		if (!WeaponAsset)
+		{
+			return;
+		}
+
+		const FString FallbackName = PG54CleanAssetName(WeaponAsset);
+		const FString WeaponName = PG54ReadStringFromObject(
+			WeaponAsset,
+			{ TEXT("WeaponName"), TEXT("DisplayName"), TEXT("Name"), TEXT("WeaponId"), TEXT("ItemName"), TEXT("Id") },
+			FallbackName
+		);
+		PG54SetConfigString(Config, { TEXT("WeaponName"), TEXT("DisplayName"), TEXT("Name") }, WeaponName);
+
+		bool bFound = false;
+
+		const float CloseDamage = PG54ReadFloatFromObject(WeaponAsset, { TEXT("CloseDamage"), TEXT("DamageClose"), TEXT("MaxDamage"), TEXT("Damage"), TEXT("BaseDamage"), TEXT("NearDamage") }, 0.0f, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("CloseDamage"), TEXT("DamageClose"), TEXT("MaxDamage"), TEXT("Damage"), TEXT("BaseDamage"), TEXT("NearDamage") }, CloseDamage);
+		}
+
+		const float FarDamage = PG54ReadFloatFromObject(WeaponAsset, { TEXT("FarDamage"), TEXT("DamageFar"), TEXT("MinDamage"), TEXT("MinimumDamage"), TEXT("LongDamage") }, 0.0f, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("FarDamage"), TEXT("DamageFar"), TEXT("MinDamage"), TEXT("MinimumDamage"), TEXT("LongDamage") }, FarDamage);
+		}
+
+		float FireRate = PG54ReadFloatFromObject(WeaponAsset, { TEXT("FireRate"), TEXT("RoundsPerSecond"), TEXT("FireRateRPS"), TEXT("ShotsPerSecond") }, 0.0f, bFound);
+		if (!bFound)
+		{
+			FireRate = PG54ReadFloatFromObject(WeaponAsset, { TEXT("FireRateRPM"), TEXT("RoundsPerMinute"), TEXT("RPM") }, 0.0f, bFound);
+			if (bFound)
+			{
+				FireRate = FireRate / 60.0f;
+			}
+		}
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("FireRate"), TEXT("RoundsPerSecond"), TEXT("FireRateRPS"), TEXT("ShotsPerSecond") }, FireRate);
+		}
+
+		const int32 MagazineSize = PG54ReadIntFromObject(WeaponAsset, { TEXT("MagazineSize"), TEXT("MagSize"), TEXT("MagCapacity"), TEXT("MaxAmmoInMagazine"), TEXT("AmmoPerMagazine"), TEXT("ClipSize"), TEXT("MagazineAmmo") }, 0, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("MagazineSize"), TEXT("MagSize"), TEXT("MagCapacity"), TEXT("MaxAmmoInMagazine"), TEXT("AmmoPerMagazine"), TEXT("ClipSize"), TEXT("MagazineAmmo") }, static_cast<float>(MagazineSize));
+		}
+
+		const int32 ReserveAmmo = PG54ReadIntFromObject(WeaponAsset, { TEXT("InitialReserveAmmo"), TEXT("StartingReserveAmmo"), TEXT("ReserveAmmo"), TEXT("MaxReserveAmmo"), TEXT("AmmoReserve"), TEXT("StartingAmmo"), TEXT("ReserveSize") }, 0, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("InitialReserveAmmo"), TEXT("StartingReserveAmmo"), TEXT("ReserveAmmo"), TEXT("MaxReserveAmmo"), TEXT("AmmoReserve"), TEXT("StartingAmmo"), TEXT("ReserveSize") }, static_cast<float>(ReserveAmmo));
+		}
+
+		const float ReloadTime = PG54ReadFloatFromObject(WeaponAsset, { TEXT("ReloadTime"), TEXT("FullReloadTime"), TEXT("ReloadDuration") }, 0.0f, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("ReloadTime"), TEXT("FullReloadTime"), TEXT("ReloadDuration") }, ReloadTime);
+		}
+
+		const float TacticalReloadTime = PG54ReadFloatFromObject(WeaponAsset, { TEXT("TacticalReloadTime"), TEXT("ReloadAddTime"), TEXT("PartialReloadTime"), TEXT("TacReloadTime") }, 0.0f, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("TacticalReloadTime"), TEXT("ReloadAddTime"), TEXT("PartialReloadTime"), TEXT("TacReloadTime") }, TacticalReloadTime);
+		}
+
+		const float ADSTime = PG54ReadFloatFromObject(WeaponAsset, { TEXT("ADSTime"), TEXT("AimDownSightsTime"), TEXT("ADSInTime"), TEXT("ADSDuration") }, 0.0f, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("ADSTime"), TEXT("AimDownSightsTime"), TEXT("ADSInTime"), TEXT("ADSDuration") }, ADSTime);
+		}
+
+		const float RecoilPitch = PG54ReadFloatFromObject(WeaponAsset, { TEXT("RecoilPitch"), TEXT("VerticalRecoil"), TEXT("KickPitch") }, 0.0f, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("RecoilPitch"), TEXT("VerticalRecoil"), TEXT("KickPitch") }, RecoilPitch);
+		}
+
+		const float RecoilRecovery = PG54ReadFloatFromObject(WeaponAsset, { TEXT("RecoilRecovery"), TEXT("RecoilRecoverySpeed"), TEXT("RecoveryRate") }, 0.0f, bFound);
+		if (bFound)
+		{
+			PG54SetConfigFloat(Config, { TEXT("RecoilRecovery"), TEXT("RecoilRecoverySpeed"), TEXT("RecoveryRate") }, RecoilRecovery);
+		}
+
+		const bool bAutomatic = PG54ReadBoolFromObject(WeaponAsset, { TEXT("bAutomatic"), TEXT("bIsAutomatic"), TEXT("bAutomaticFire"), TEXT("bFullAuto"), TEXT("bCanAutoFire") }, false, bFound);
+		if (bFound)
+		{
+			PG54SetConfigBool(Config, { TEXT("bAutomatic"), TEXT("bIsAutomatic"), TEXT("bAutomaticFire"), TEXT("bFullAuto"), TEXT("bCanAutoFire") }, bAutomatic);
+		}
+
+		UE_LOG(LogTemp, Warning, TEXT("Package54 weapon data applied: Slot %d | Asset %s | RuntimeName %s"), SlotIndex, *WeaponAsset->GetName(), *WeaponName);
+	}
+}
+
+void APGCharacter::PGApplyCODWeaponDataAssetsToRuntimeInventory()
+{
+	UObject* PrimaryWeaponAsset = PG54GetObjectAssetProperty(this, { TEXT("PrimaryCODWeaponDataAsset"), TEXT("PrimaryWeaponDataAsset"), TEXT("PrimaryWeaponData") });
+	UObject* SecondaryWeaponAsset = PG54GetObjectAssetProperty(this, { TEXT("SecondaryCODWeaponDataAsset"), TEXT("SecondaryWeaponDataAsset"), TEXT("SecondaryWeaponData") });
+
+	bool bAppliedAnyWeaponData = false;
+
+	if (WeaponInventory.IsValidIndex(0) && PrimaryWeaponAsset)
+	{
+		PG54ApplyWeaponDataAssetToConfig(PrimaryWeaponAsset, WeaponInventory[0], 0);
+		bAppliedAnyWeaponData = true;
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Package54: PrimaryCODWeaponDataAsset not assigned or inventory slot 0 missing. Fallback weapon remains active."));
+	}
+
+	if (WeaponInventory.IsValidIndex(1) && SecondaryWeaponAsset)
+	{
+		PG54ApplyWeaponDataAssetToConfig(SecondaryWeaponAsset, WeaponInventory[1], 1);
+		bAppliedAnyWeaponData = true;
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Package54: SecondaryCODWeaponDataAsset not assigned or inventory slot 1 missing. Fallback secondary remains active."));
+	}
+
+	if (!bAppliedAnyWeaponData || WeaponInventory.Num() <= 0)
+	{
+		return;
+	}
+
+	
+	// Package55: apply configured attachments/perks after weapon data assets, before current config is finalized.
+	PG55ApplyAttachmentAndPerkModifiersToRuntimeInventory();
+CurrentWeaponSlotIndex = FMath::Clamp(CurrentWeaponSlotIndex, 0, WeaponInventory.Num() - 1);
+	CurrentWeaponConfig = WeaponInventory[CurrentWeaponSlotIndex];
+
+	CurrentAmmoInMagazine = FMath::Max(1, PG54ReadIntFromConfig(CurrentWeaponConfig, { TEXT("MagazineSize"), TEXT("MagSize"), TEXT("MagCapacity"), TEXT("MaxAmmoInMagazine"), TEXT("AmmoPerMagazine"), TEXT("ClipSize"), TEXT("MagazineAmmo") }, CurrentAmmoInMagazine));
+	ReserveAmmo = FMath::Max(0, PG54ReadIntFromConfig(CurrentWeaponConfig, { TEXT("InitialReserveAmmo"), TEXT("StartingReserveAmmo"), TEXT("ReserveAmmo"), TEXT("MaxReserveAmmo"), TEXT("AmmoReserve"), TEXT("StartingAmmo"), TEXT("ReserveSize") }, ReserveAmmo));
+
+	UpdateAmmoHUD();
+
+	UE_LOG(LogTemp, Warning, TEXT("Package54 COD Weapon Data Runtime Bridge active. Current slot: %d | Ammo: %d / %d"), CurrentWeaponSlotIndex, CurrentAmmoInMagazine, ReserveAmmo);
+}
+
+namespace
+{
+	void PG55AddUniqueObject(TArray<UObject*>& OutObjects, UObject* Object)
+	{
+		if (Object)
+		{
+			OutObjects.AddUnique(Object);
+		}
+	}
+
+	UObject* PG55LoadAssetByPath(const TCHAR* Path)
+	{
+		return StaticLoadObject(UObject::StaticClass(), nullptr, Path);
+	}
+
+	UObject* PG55GetObjectAssetProperty(const UObject* Owner, std::initializer_list<const TCHAR*> PropertyNames)
+	{
+		if (!Owner)
+		{
+			return nullptr;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			if (!Name)
+			{
+				continue;
+			}
+
+			FProperty* Property = FindFProperty<FProperty>(Owner->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(Property))
+			{
+				return ObjectProperty->GetObjectPropertyValue_InContainer(Owner);
+			}
+
+			if (FSoftObjectProperty* SoftObjectProperty = CastField<FSoftObjectProperty>(Property))
+			{
+				const FSoftObjectPtr SoftObject = SoftObjectProperty->GetPropertyValue_InContainer(Owner);
+				return SoftObject.LoadSynchronous();
+			}
+		}
+
+		return nullptr;
+	}
+
+	void PG55CollectObjectArrayProperty(const UObject* Owner, std::initializer_list<const TCHAR*> PropertyNames, TArray<UObject*>& OutObjects)
+	{
+		if (!Owner)
+		{
+			return;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			if (!Name)
+			{
+				continue;
+			}
+
+			FProperty* Property = FindFProperty<FProperty>(Owner->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FArrayProperty* ArrayProperty = CastField<FArrayProperty>(Property))
+			{
+				FScriptArrayHelper Helper(ArrayProperty, ArrayProperty->ContainerPtrToValuePtr<void>(Owner));
+
+				if (FObjectPropertyBase* InnerObjectProperty = CastField<FObjectPropertyBase>(ArrayProperty->Inner))
+				{
+					for (int32 Index = 0; Index < Helper.Num(); ++Index)
+					{
+						PG55AddUniqueObject(OutObjects, InnerObjectProperty->GetObjectPropertyValue(Helper.GetRawPtr(Index)));
+					}
+				}
+				else if (FSoftObjectProperty* InnerSoftObjectProperty = CastField<FSoftObjectProperty>(ArrayProperty->Inner))
+				{
+					for (int32 Index = 0; Index < Helper.Num(); ++Index)
+					{
+						const FSoftObjectPtr SoftObject = InnerSoftObjectProperty->GetPropertyValue(Helper.GetRawPtr(Index));
+						PG55AddUniqueObject(OutObjects, SoftObject.LoadSynchronous());
+					}
+				}
+			}
+		}
+	}
+
+	float PG55ReadFloatFromObject(const UObject* Object, std::initializer_list<const TCHAR*> PropertyNames, float DefaultValue, bool& bFound)
+	{
+		bFound = false;
+
+		if (!Object)
+		{
+			return DefaultValue;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				bFound = true;
+				return FloatProperty->GetPropertyValue_InContainer(Object);
+			}
+			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				bFound = true;
+				return static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(Object));
+			}
+			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				bFound = true;
+				return static_cast<float>(IntProperty->GetPropertyValue_InContainer(Object));
+			}
+		}
+
+		return DefaultValue;
+	}
+
+	bool PG55GetConfigFloat(const FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, float& OutValue)
+	{
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(FPGWeaponConfig::StaticStruct(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				OutValue = FloatProperty->GetPropertyValue_InContainer(&Config);
+				return true;
+			}
+			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				OutValue = static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(&Config));
+				return true;
+			}
+			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				OutValue = static_cast<float>(IntProperty->GetPropertyValue_InContainer(&Config));
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG55SetConfigFloat(FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, float Value)
+	{
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(FPGWeaponConfig::StaticStruct(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				FloatProperty->SetPropertyValue_InContainer(&Config, Value);
+				return true;
+			}
+			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				DoubleProperty->SetPropertyValue_InContainer(&Config, static_cast<double>(Value));
+				return true;
+			}
+			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				IntProperty->SetPropertyValue_InContainer(&Config, FMath::RoundToInt(Value));
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG55ScaleConfigFloat(FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, float Multiplier)
+	{
+		float Value = 0.0f;
+		if (!PG55GetConfigFloat(Config, PropertyNames, Value))
+		{
+			return false;
+		}
+
+		return PG55SetConfigFloat(Config, PropertyNames, Value * Multiplier);
+	}
+
+	bool PG55AddConfigFloat(FPGWeaponConfig& Config, std::initializer_list<const TCHAR*> PropertyNames, float Addend)
+	{
+		float Value = 0.0f;
+		if (!PG55GetConfigFloat(Config, PropertyNames, Value))
+		{
+			return false;
+		}
+
+		return PG55SetConfigFloat(Config, PropertyNames, Value + Addend);
+	}
+
+	void PG55ApplyModifierAssetToConfig(UObject* ModifierAsset, FPGWeaponConfig& Config, int32 SlotIndex, bool bPerk)
+	{
+		if (!ModifierAsset)
+		{
+			return;
+		}
+
+		const FString AssetName = ModifierAsset->GetName();
+		bool bFound = false;
+		bool bApplied = false;
+
+		const float DamageMultiplier = PG55ReadFloatFromObject(ModifierAsset, { TEXT("DamageMultiplier"), TEXT("DamageScale"), TEXT("DamageMod") }, 1.0f, bFound);
+		if (bFound && !FMath::IsNearlyEqual(DamageMultiplier, 1.0f))
+		{
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("CloseDamage"), TEXT("DamageClose"), TEXT("MaxDamage"), TEXT("Damage"), TEXT("BaseDamage") }, DamageMultiplier);
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("FarDamage"), TEXT("DamageFar"), TEXT("MinDamage"), TEXT("MinimumDamage") }, DamageMultiplier);
+		}
+
+		const float FireRateMultiplier = PG55ReadFloatFromObject(ModifierAsset, { TEXT("FireRateMultiplier"), TEXT("FireRateScale"), TEXT("RPMMultiplier") }, 1.0f, bFound);
+		if (bFound && !FMath::IsNearlyEqual(FireRateMultiplier, 1.0f))
+		{
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("FireRate"), TEXT("RoundsPerSecond"), TEXT("FireRateRPS"), TEXT("ShotsPerSecond") }, FireRateMultiplier);
+		}
+
+		const float ADSMultiplier = PG55ReadFloatFromObject(ModifierAsset, { TEXT("ADSMultiplier"), TEXT("ADSTimeMultiplier"), TEXT("AimSpeedMultiplier"), TEXT("ADSScale") }, 1.0f, bFound);
+		if (bFound && !FMath::IsNearlyEqual(ADSMultiplier, 1.0f))
+		{
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("ADSTime"), TEXT("AimDownSightsTime"), TEXT("ADSInTime"), TEXT("ADSDuration") }, ADSMultiplier);
+		}
+
+		const float ReloadMultiplier = PG55ReadFloatFromObject(ModifierAsset, { TEXT("ReloadMultiplier"), TEXT("ReloadTimeMultiplier"), TEXT("ReloadSpeedMultiplier") }, 1.0f, bFound);
+		if (bFound && !FMath::IsNearlyEqual(ReloadMultiplier, 1.0f))
+		{
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("ReloadTime"), TEXT("FullReloadTime"), TEXT("ReloadDuration") }, ReloadMultiplier);
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("TacticalReloadTime"), TEXT("ReloadAddTime"), TEXT("PartialReloadTime"), TEXT("TacReloadTime") }, ReloadMultiplier);
+		}
+
+		const float RecoilMultiplier = PG55ReadFloatFromObject(ModifierAsset, { TEXT("RecoilMultiplier"), TEXT("RecoilScale"), TEXT("VerticalRecoilMultiplier") }, 1.0f, bFound);
+		if (bFound && !FMath::IsNearlyEqual(RecoilMultiplier, 1.0f))
+		{
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("RecoilPitch"), TEXT("VerticalRecoil"), TEXT("KickPitch") }, RecoilMultiplier);
+			bApplied |= PG55ScaleConfigFloat(Config, { TEXT("RecoilRecovery"), TEXT("RecoilRecoverySpeed"), TEXT("RecoveryRate") }, RecoilMultiplier);
+		}
+
+		const float MagazineBonus = PG55ReadFloatFromObject(ModifierAsset, { TEXT("MagazineSizeBonus"), TEXT("MagBonus"), TEXT("ExtraMagazineAmmo"), TEXT("AmmoBonus") }, 0.0f, bFound);
+		if (bFound && !FMath::IsNearlyZero(MagazineBonus))
+		{
+			bApplied |= PG55AddConfigFloat(Config, { TEXT("MagazineSize"), TEXT("MagSize"), TEXT("MagCapacity"), TEXT("MaxAmmoInMagazine"), TEXT("AmmoPerMagazine"), TEXT("ClipSize"), TEXT("MagazineAmmo") }, MagazineBonus);
+		}
+
+		const float ReserveBonus = PG55ReadFloatFromObject(ModifierAsset, { TEXT("ReserveAmmoBonus"), TEXT("ExtraReserveAmmo"), TEXT("ReserveBonus") }, 0.0f, bFound);
+		if (bFound && !FMath::IsNearlyZero(ReserveBonus))
+		{
+			bApplied |= PG55AddConfigFloat(Config, { TEXT("InitialReserveAmmo"), TEXT("StartingReserveAmmo"), TEXT("ReserveAmmo"), TEXT("MaxReserveAmmo"), TEXT("AmmoReserve"), TEXT("StartingAmmo"), TEXT("ReserveSize") }, ReserveBonus);
+		}
+
+		// Sensible fallbacks for the test assets if they have no explicit modifier fields yet.
+		if (!bApplied)
+		{
+			if (AssetName.Contains(TEXT("Quickdraw")))
+			{
+				bApplied |= PG55ScaleConfigFloat(Config, { TEXT("ADSTime"), TEXT("AimDownSightsTime"), TEXT("ADSInTime"), TEXT("ADSDuration") }, 0.85f);
+				bApplied |= PG55ScaleConfigFloat(Config, { TEXT("SwitchTime"), TEXT("WeaponSwitchTime"), TEXT("EquipTime") }, 0.85f);
+			}
+			else if (AssetName.Contains(TEXT("RedDot")) || AssetName.Contains(TEXT("Red_Dot")))
+			{
+				bApplied |= PG55ScaleConfigFloat(Config, { TEXT("MoveSpread"), TEXT("HipSpread"), TEXT("Spread"), TEXT("BloomMax") }, 0.95f);
+			}
+			else if (AssetName.Contains(TEXT("FastHands")))
+			{
+				bApplied |= PG55ScaleConfigFloat(Config, { TEXT("ReloadTime"), TEXT("FullReloadTime"), TEXT("ReloadDuration") }, 0.75f);
+				bApplied |= PG55ScaleConfigFloat(Config, { TEXT("TacticalReloadTime"), TEXT("ReloadAddTime"), TEXT("PartialReloadTime"), TEXT("TacReloadTime") }, 0.75f);
+				bApplied |= PG55ScaleConfigFloat(Config, { TEXT("SwitchTime"), TEXT("WeaponSwitchTime"), TEXT("EquipTime") }, 0.80f);
+			}
+		}
+
+		UE_LOG(LogTemp, Warning, TEXT("Package55 %s applied to slot %d: %s | ChangedStats: %s"), bPerk ? TEXT("perk") : TEXT("attachment"), SlotIndex, *AssetName, bApplied ? TEXT("YES") : TEXT("NO_RECOGNIZED_FIELDS"));
+	}
+
+	void PG55CollectConfiguredModifiers(const UObject* Character, int32 SlotIndex, TArray<UObject*>& OutAttachments, TArray<UObject*>& OutPerks)
+	{
+		if (!Character)
+		{
+			return;
+		}
+
+		if (SlotIndex == 0)
+		{
+			PG55CollectObjectArrayProperty(Character, { TEXT("PrimaryCODAttachmentDataAssets"), TEXT("PrimaryAttachmentDataAssets"), TEXT("PrimaryAttachments"), TEXT("PrimaryAttachmentAssets"), TEXT("EquippedPrimaryAttachments") }, OutAttachments);
+			PG55AddUniqueObject(OutAttachments, PG55GetObjectAssetProperty(Character, { TEXT("PrimaryCODAttachmentDataAsset"), TEXT("PrimaryAttachmentDataAsset") }));
+		}
+		else
+		{
+			PG55CollectObjectArrayProperty(Character, { TEXT("SecondaryCODAttachmentDataAssets"), TEXT("SecondaryAttachmentDataAssets"), TEXT("SecondaryAttachments"), TEXT("SecondaryAttachmentAssets"), TEXT("EquippedSecondaryAttachments") }, OutAttachments);
+			PG55AddUniqueObject(OutAttachments, PG55GetObjectAssetProperty(Character, { TEXT("SecondaryCODAttachmentDataAsset"), TEXT("SecondaryAttachmentDataAsset") }));
+		}
+
+		PG55CollectObjectArrayProperty(Character, { TEXT("CODPerkDataAssets"), TEXT("PerkDataAssets"), TEXT("Perks"), TEXT("EquippedPerks"), TEXT("SelectedPerks") }, OutPerks);
+		PG55AddUniqueObject(OutPerks, PG55GetObjectAssetProperty(Character, { TEXT("CODPerkDataAsset"), TEXT("PerkDataAsset"), TEXT("SelectedPerk") }));
+
+		UObject* LoadoutAsset = PG55GetObjectAssetProperty(Character, { TEXT("CurrentLoadout"), TEXT("CurrentCODLoadout"), TEXT("CreateAClassPreset"), TEXT("CODCreateAClassPreset"), TEXT("CreateAClassPresetDataAsset"), TEXT("LoadoutDataAsset") });
+		if (LoadoutAsset)
+		{
+			if (SlotIndex == 0)
+			{
+				PG55CollectObjectArrayProperty(LoadoutAsset, { TEXT("PrimaryAttachments"), TEXT("PrimaryAttachmentDataAssets"), TEXT("PrimaryCODAttachmentDataAssets") }, OutAttachments);
+			}
+			else
+			{
+				PG55CollectObjectArrayProperty(LoadoutAsset, { TEXT("SecondaryAttachments"), TEXT("SecondaryAttachmentDataAssets"), TEXT("SecondaryCODAttachmentDataAssets") }, OutAttachments);
+			}
+
+			PG55CollectObjectArrayProperty(LoadoutAsset, { TEXT("Perks"), TEXT("PerkDataAssets"), TEXT("CODPerkDataAssets"), TEXT("SelectedPerks") }, OutPerks);
+		}
+	}
+}
+
+void APGCharacter::PG55ApplyAttachmentAndPerkModifiersToRuntimeInventory()
+{
+	TArray<UObject*> PrimaryAttachments;
+	TArray<UObject*> SecondaryAttachments;
+	TArray<UObject*> Perks;
+
+	PG55CollectConfiguredModifiers(this, 0, PrimaryAttachments, Perks);
+	PG55CollectConfiguredModifiers(this, 1, SecondaryAttachments, Perks);
+
+	// Package55 fallback test assets. This keeps the package testable even before a full Create-a-Class UI exists.
+	if (PrimaryAttachments.Num() == 0)
+	{
+		PG55AddUniqueObject(PrimaryAttachments, PG55LoadAssetByPath(TEXT("/Game/GrayWar/Data/Attachments/DA_Attach_RedDot_Test.DA_Attach_RedDot_Test")));
+		PG55AddUniqueObject(PrimaryAttachments, PG55LoadAssetByPath(TEXT("/Game/GrayWar/Data/Attachments/DA_Attach_Quickdraw_Test.DA_Attach_Quickdraw_Test")));
+	}
+
+	if (Perks.Num() == 0)
+	{
+		PG55AddUniqueObject(Perks, PG55LoadAssetByPath(TEXT("/Game/GrayWar/Data/Perks/DA_Perk_FastHands_Test.DA_Perk_FastHands_Test")));
+	}
+
+	if (WeaponInventory.IsValidIndex(0))
+	{
+		for (UObject* Attachment : PrimaryAttachments)
+		{
+			PG55BApplyModifierAssetToConfig(Attachment, WeaponInventory[0], 0, false);
+		}
+
+		for (UObject* Perk : Perks)
+		{
+			PG55BApplyModifierAssetToConfig(Perk, WeaponInventory[0], 0, true);
+		}
+	}
+
+	if (WeaponInventory.IsValidIndex(1))
+	{
+		for (UObject* Attachment : SecondaryAttachments)
+		{
+			PG55BApplyModifierAssetToConfig(Attachment, WeaponInventory[1], 1, false);
+		}
+
+		for (UObject* Perk : Perks)
+		{
+			PG55BApplyModifierAssetToConfig(Perk, WeaponInventory[1], 1, true);
+		}
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Package55 attachment/perk runtime bridge active. PrimaryAttachments=%d SecondaryAttachments=%d Perks=%d"), PrimaryAttachments.Num(), SecondaryAttachments.Num(), Perks.Num());
+}

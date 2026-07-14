@@ -835,4 +835,12 @@ public:
 	// Package53E: server-to-owning-client ammo sync after respawn.
 	UFUNCTION(Client, Reliable)
 	void ClientPGApplyAmmoResetForNewLife(int32 NewMagazineAmmo, int32 NewReserveAmmo);
+
+private:
+	// Package54: applies COD Weapon Data Assets into the runtime FPGWeaponConfig inventory.
+	void PGApplyCODWeaponDataAssetsToRuntimeInventory();
+
+private:
+	// Package55: applies COD attachment/perk modifiers after weapon data assets are applied.
+	void PG55ApplyAttachmentAndPerkModifiersToRuntimeInventory();
 };

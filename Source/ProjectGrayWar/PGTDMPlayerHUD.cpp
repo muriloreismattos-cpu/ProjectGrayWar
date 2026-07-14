@@ -10,6 +10,142 @@
 #include "GameFramework/PlayerState.h"
 #include "UObject/UnrealType.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "UObject/SoftObjectPtr.h"
+
+namespace
+{
+	UObject* PG54BGetObjectAssetProperty(const UObject* Owner, std::initializer_list<const TCHAR*> PropertyNames)
+	{
+		if (!Owner)
+		{
+			return nullptr;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			if (!Name)
+			{
+				continue;
+			}
+
+			FProperty* Property = FindFProperty<FProperty>(Owner->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(Property))
+			{
+				return ObjectProperty->GetObjectPropertyValue_InContainer(Owner);
+			}
+
+			if (FSoftObjectProperty* SoftObjectProperty = CastField<FSoftObjectProperty>(Property))
+			{
+				const FSoftObjectPtr SoftObject = SoftObjectProperty->GetPropertyValue_InContainer(Owner);
+				return SoftObject.LoadSynchronous();
+			}
+		}
+
+		return nullptr;
+	}
+
+	FString PG54BReadStringFromObject(const UObject* Object, std::initializer_list<const TCHAR*> PropertyNames, const FString& DefaultValue)
+	{
+		if (!Object)
+		{
+			return DefaultValue;
+		}
+
+		for (const TCHAR* Name : PropertyNames)
+		{
+			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FStrProperty* StringProperty = CastField<FStrProperty>(Property))
+			{
+				const FString Value = StringProperty->GetPropertyValue_InContainer(Object);
+				if (!Value.IsEmpty())
+				{
+					return Value;
+				}
+			}
+
+			if (FNameProperty* NameProperty = CastField<FNameProperty>(Property))
+			{
+				const FString Value = NameProperty->GetPropertyValue_InContainer(Object).ToString();
+				if (!Value.IsEmpty() && Value != TEXT("None"))
+				{
+					return Value;
+				}
+			}
+
+			if (FTextProperty* TextProperty = CastField<FTextProperty>(Property))
+			{
+				const FString Value = TextProperty->GetPropertyValue_InContainer(Object).ToString();
+				if (!Value.IsEmpty())
+				{
+					return Value;
+				}
+			}
+		}
+
+		return DefaultValue;
+	}
+
+	FString PG54BCleanAssetName(const UObject* Asset)
+	{
+		if (!Asset)
+		{
+			return TEXT("");
+		}
+
+		FString Name = Asset->GetName();
+		Name.RemoveFromStart(TEXT("DA_"));
+		Name.RemoveFromStart(TEXT("BP_"));
+		Name = Name.Replace(TEXT("_"), TEXT(" "));
+		return Name;
+	}
+
+	FString PG54BGetHUDWeaponNameFromDataAsset(const APGCharacter* Character, int32 SlotNumber, const FString& FallbackName)
+	{
+		if (!Character)
+		{
+			return FallbackName;
+		}
+
+		UObject* WeaponAsset = nullptr;
+		if (SlotNumber <= 1)
+		{
+			WeaponAsset = PG54BGetObjectAssetProperty(Character, { TEXT("PrimaryCODWeaponDataAsset"), TEXT("PrimaryWeaponDataAsset"), TEXT("PrimaryWeaponData") });
+		}
+		else
+		{
+			WeaponAsset = PG54BGetObjectAssetProperty(Character, { TEXT("SecondaryCODWeaponDataAsset"), TEXT("SecondaryWeaponDataAsset"), TEXT("SecondaryWeaponData") });
+		}
+
+		if (!WeaponAsset)
+		{
+			return FallbackName;
+		}
+
+		const FString AssetFallback = PG54BCleanAssetName(WeaponAsset);
+		FString Name = PG54BReadStringFromObject(
+			WeaponAsset,
+			{ TEXT("WeaponName"), TEXT("DisplayName"), TEXT("Name"), TEXT("WeaponId"), TEXT("ItemName"), TEXT("Id") },
+			AssetFallback
+		);
+
+		if (Name.IsEmpty() || Name.Contains(TEXT("Unnamed")))
+		{
+			Name = AssetFallback;
+		}
+
+		return Name.IsEmpty() ? FallbackName : Name;
+	}
+}
 APGTDMPlayerHUD::APGTDMPlayerHUD()
 {
 	bDrawCleanHUD = true;
@@ -41,7 +177,7 @@ void APGTDMPlayerHUD::DrawHUD()
 		return;
 	}
 
-	// Package52D Clean HUD:
+	// Package52D/54B Clean HUD:
 	// Remove legacy UMG overlays every frame. The frozen "30 / 90" / "FRAG STAM" layer came from old UI.
 	UWidgetLayoutLibrary::RemoveAllWidgets(this);
 
@@ -88,13 +224,16 @@ void APGTDMPlayerHUD::DrawHUD()
 	const int32 Ammo = Character ? Character->GetHUDCurrentAmmo() : 0;
 	const int32 Reserve = Character ? Character->GetHUDReserveAmmo() : 0;
 
+	const int32 SlotNumber = Character ? Character->GetHUDWeaponSlotIndex() + 1 : 1;
 	FString WeaponName = Character ? Character->GetHUDWeaponName() : TEXT("MP7");
 	if (WeaponName.IsEmpty() || WeaponName.Contains(TEXT("Unnamed")))
 	{
 		WeaponName = TEXT("MP7");
 	}
 
-	const int32 SlotNumber = Character ? Character->GetHUDWeaponSlotIndex() + 1 : 1;
+	// Package54B: prefer the configured COD Weapon Data Asset display/name for the current slot.
+	WeaponName = PG54BGetHUDWeaponNameFromDataAsset(Character, SlotNumber, WeaponName);
+
 	const FString FireMode = (Character && Character->IsHUDFireModeAuto()) ? TEXT("AUTO") : TEXT("SEMI");
 
 	const FString WeaponLine = FString::Printf(TEXT("SLOT %d - %s [%s]"), SlotNumber, *WeaponName, *FireMode);
@@ -108,6 +247,7 @@ void APGTDMPlayerHUD::DrawHUD()
 
 	DrawShadowTextLocal(TEXT("GRAYWAR CLEAN HUD"), 32.0f, Canvas->SizeY - 52.0f, 0.85f, FColor::White, false);
 }
+
 
 
 
