@@ -120,6 +120,15 @@ AActor* APGMultiplayerGameMode::ChoosePlayerStart_Implementation(AController* Pl
 
 void APGMultiplayerGameMode::StartWarmup()
 {
+
+	if (APGMultiplayerGameState* VictoryTargetGameState = GetPGGameState())
+	{
+		// PG TDM set victory target during warmup
+		VictoryTargetGameState->SetVictoryTargetScore(TeamScoreLimit);
+		VictoryTargetGameState->AddKillFeedMessage(
+			FString::Printf(TEXT("VICTORY TARGET: FIRST TO %d"), TeamScoreLimit)
+		);
+	}
 	GetWorldTimerManager().ClearTimer(WarmupTimerHandle);
 	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
 	GetWorldTimerManager().ClearTimer(PostMatchTimerHandle);
@@ -190,6 +199,15 @@ void APGMultiplayerGameMode::StartMatchRound()
 	if (APGMultiplayerGameState* PGGameState = GetPGGameState())
 	{
 		PGGameState->SetMatchPhase(EPGMultiplayerMatchPhase::InProgress);
+
+	if (APGMultiplayerGameState* VictoryTargetGameState = GetPGGameState())
+	{
+		// PG TDM set victory target during live round
+		VictoryTargetGameState->SetVictoryTargetScore(TeamScoreLimit);
+		VictoryTargetGameState->AddKillFeedMessage(
+			FString::Printf(TEXT("MATCH LIVE - FIRST TO %d"), TeamScoreLimit)
+		);
+	}
 		PGGameState->SetMatchTimeRemaining(MatchTimeSeconds);
 		PGGameState->ResetTeamScores();
 	}

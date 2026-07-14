@@ -29,6 +29,14 @@ public:
 	int32 GetTeamScore(EPGTeam Team) const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	void ResetTeamScores();
+	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Score")
+	void SetVictoryTargetScore(int32 NewVictoryTargetScore);
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Score")
+	int32 GetVictoryTargetScore() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Score")
+	int32 GetScoreRemainingForTeam(EPGTeam Team) const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer")
 	void SetRoundNumber(int32 NewRoundNumber);
 
@@ -60,6 +68,8 @@ protected:
 	int32 TeamOneScore;
 	UPROPERTY(ReplicatedUsing = OnRep_TeamTwoScore, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
 	int32 TeamTwoScore;
+	UPROPERTY(ReplicatedUsing = OnRep_VictoryTargetScore, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer|Score")
+	int32 VictoryTargetScore;
 	UPROPERTY(ReplicatedUsing = OnRep_RoundNumber, BlueprintReadOnly, Category = "ProjectGrayWar|Multiplayer")
 	int32 RoundNumber;
 
@@ -72,6 +82,8 @@ protected:
 	UFUNCTION() void OnRep_MatchTimeRemaining();
 	UFUNCTION() void OnRep_TeamOneScore();
 	UFUNCTION() void OnRep_TeamTwoScore();
+	UFUNCTION()
+	void OnRep_VictoryTargetScore();
 	UFUNCTION() void OnRep_RoundNumber();
 	UFUNCTION() void OnRep_LastWinningTeam();
 	UFUNCTION() void OnRep_KillFeedMessages();

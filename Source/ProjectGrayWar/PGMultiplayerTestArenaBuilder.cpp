@@ -1,4 +1,6 @@
 #include "PGMultiplayerTestArenaBuilder.h"
+#include "PGTDMLaneRouteMarker.h"
+#include "PGTDMSpawnZoneMarker.h"
 #include "PGTDMArenaSign.h"
 #include "PGTDMClassInfoBoard.h"
 
@@ -44,6 +46,12 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnTDMClassInfoBoard = true;
 	// PG TDM arena signs defaults
 	bSpawnTDMArenaDirectionSigns = true;
+	// PG TDM spawn zone marker defaults
+	bSpawnTDMSpawnZoneMarkers = true;
+	// PG TDM lane route marker defaults
+	bSpawnTDMLaneRouteMarkers = true;
+	TDMLaneRouteMarkerClass = APGTDMLaneRouteMarker::StaticClass();
+	TDMSpawnZoneMarkerClass = APGTDMSpawnZoneMarker::StaticClass();
 	TDMArenaSignClass = APGTDMArenaSign::StaticClass();
 	TDMClassInfoBoardClass = APGTDMClassInfoBoard::StaticClass();
 	LoadoutSelectPadClass = APGTDMLoadoutSelectPad::StaticClass();
@@ -109,6 +117,16 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 	{
 		// PG TDM arena signs build call
 		BuildTDMArenaDirectionSigns();
+	if (bSpawnTDMSpawnZoneMarkers)
+	{
+		// PG TDM spawn zone marker build call
+		BuildTDMSpawnZoneMarkers();
+	if (bSpawnTDMLaneRouteMarkers)
+	{
+		// PG TDM lane route marker build call
+		BuildTDMLaneRouteMarkers();
+	}
+	}
 	}
 	}
 	}
@@ -525,3 +543,155 @@ APGTDMArenaSign* APGMultiplayerTestArenaBuilder::SpawnTDMArenaSign(
 }
 // PG TDM arena signs inline implementation include
 #include "PGTDMArenaSign.inl"
+
+
+void APGMultiplayerTestArenaBuilder::BuildTDMSpawnZoneMarkers()
+{
+	SpawnTDMSpawnZoneMarker(
+		TEXT("TEAM ONE SPAWN"),
+		TEXT("Regroup / Spawn Protection"),
+		FColor(80, 170, 255),
+		FVector(-1450.0f, 620.0f, 18.0f),
+		30.0f
+	);
+
+	SpawnTDMSpawnZoneMarker(
+		TEXT("TEAM TWO SPAWN"),
+		TEXT("Regroup / Spawn Protection"),
+		FColor(255, 85, 70),
+		FVector(1450.0f, 620.0f, 18.0f),
+		-30.0f
+	);
+
+	// PG TDM spawn zone markers built
+}
+
+APGTDMSpawnZoneMarker* APGMultiplayerTestArenaBuilder::SpawnTDMSpawnZoneMarker(
+	const FString& Header,
+	const FString& Body,
+	const FColor& Color,
+	const FVector& Location,
+	float YawDegrees
+)
+{
+	if (!GetWorld())
+	{
+		return nullptr;
+	}
+
+	TSubclassOf<APGTDMSpawnZoneMarker> ClassToSpawn = TDMSpawnZoneMarkerClass;
+
+	if (!ClassToSpawn)
+	{
+		ClassToSpawn = APGTDMSpawnZoneMarker::StaticClass();
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	APGTDMSpawnZoneMarker* Marker = GetWorld()->SpawnActor<APGTDMSpawnZoneMarker>(
+		ClassToSpawn,
+		ToWorld(Location),
+		GetYawRotation(YawDegrees),
+		SpawnParams
+	);
+
+	if (Marker)
+	{
+		Marker->ConfigureSpawnZoneMarker(Header, Body, Color);
+
+#if WITH_EDITOR
+		Marker->SetActorLabel(FString::Printf(TEXT("PG_TDM_SpawnZone_%s"), *Header));
+#endif
+	}
+
+	// PG TDM spawn zone marker spawned
+	return Marker;
+}
+// PG TDM spawn zone marker inline implementation include
+#include "PGTDMSpawnZoneMarker.inl"
+
+
+void APGMultiplayerTestArenaBuilder::BuildTDMLaneRouteMarkers()
+{
+	SpawnTDMLaneRouteMarker(
+		TEXT("LEFT FLANK"),
+		TEXT("Long rotate / Low cover"),
+		FColor(120, 210, 255),
+		FVector(-760.0f, 55.0f, 18.0f),
+		90.0f
+	);
+
+	SpawnTDMLaneRouteMarker(
+		TEXT("CENTER LANE"),
+		TEXT("Fast contact / High danger"),
+		FColor(255, 220, 95),
+		FVector(0.0f, 330.0f, 18.0f),
+		180.0f
+	);
+
+	SpawnTDMLaneRouteMarker(
+		TEXT("RIGHT FLANK"),
+		TEXT("Safe rotate / Angle control"),
+		FColor(150, 255, 165),
+		FVector(760.0f, 55.0f, 18.0f),
+		-90.0f
+	);
+
+	SpawnTDMLaneRouteMarker(
+		TEXT("MID COVER"),
+		TEXT("Hold briefly, then move"),
+		FColor(255, 145, 95),
+		FVector(0.0f, -250.0f, 18.0f),
+		0.0f
+	);
+
+	// PG TDM lane route markers built
+}
+
+APGTDMLaneRouteMarker* APGMultiplayerTestArenaBuilder::SpawnTDMLaneRouteMarker(
+	const FString& Header,
+	const FString& Body,
+	const FColor& Color,
+	const FVector& Location,
+	float YawDegrees
+)
+{
+	if (!GetWorld())
+	{
+		return nullptr;
+	}
+
+	TSubclassOf<APGTDMLaneRouteMarker> ClassToSpawn = TDMLaneRouteMarkerClass;
+
+	if (!ClassToSpawn)
+	{
+		ClassToSpawn = APGTDMLaneRouteMarker::StaticClass();
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	APGTDMLaneRouteMarker* Marker = GetWorld()->SpawnActor<APGTDMLaneRouteMarker>(
+		ClassToSpawn,
+		ToWorld(Location),
+		GetYawRotation(YawDegrees),
+		SpawnParams
+	);
+
+	if (Marker)
+	{
+		Marker->ConfigureLaneMarker(Header, Body, Color);
+
+#if WITH_EDITOR
+		Marker->SetActorLabel(FString::Printf(TEXT("PG_TDM_Lane_%s"), *Header));
+#endif
+	}
+
+	// PG TDM lane route marker spawned
+	return Marker;
+}
+// PG TDM lane route marker inline implementation include
+#include "PGTDMLaneRouteMarker.inl"

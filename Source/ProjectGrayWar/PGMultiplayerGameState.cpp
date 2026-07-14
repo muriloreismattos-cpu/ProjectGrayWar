@@ -8,6 +8,7 @@ APGMultiplayerGameState::APGMultiplayerGameState()
 	MatchTimeRemaining = 0.0f;
 	TeamOneScore = 0;
 	TeamTwoScore = 0;
+	VictoryTargetScore = 75;
 	RoundNumber = 0;
 	LastWinningTeam = EPGTeam::Neutral;
 	SetReplicates(true);
@@ -20,6 +21,7 @@ void APGMultiplayerGameState::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(APGMultiplayerGameState, MatchTimeRemaining);
 	DOREPLIFETIME(APGMultiplayerGameState, TeamOneScore);
 	DOREPLIFETIME(APGMultiplayerGameState, TeamTwoScore);
+	DOREPLIFETIME(APGMultiplayerGameState, VictoryTargetScore);
 	DOREPLIFETIME(APGMultiplayerGameState, RoundNumber);
 	DOREPLIFETIME(APGMultiplayerGameState, LastWinningTeam);
 	DOREPLIFETIME(APGMultiplayerGameState, KillFeedMessages);
@@ -55,6 +57,7 @@ void APGMultiplayerGameState::ResetTeamScores()
 {
 	TeamOneScore = 0;
 	TeamTwoScore = 0;
+	VictoryTargetScore = 75;
 }
 void APGMultiplayerGameState::AddKillFeedMessage(const FString& NewMessage)
 {
@@ -82,6 +85,25 @@ TArray<FString> APGMultiplayerGameState::GetKillFeedMessages() const
 {
 	return KillFeedMessages;
 }
+
+void APGMultiplayerGameState::SetVictoryTargetScore(int32 NewVictoryTargetScore)
+{
+	VictoryTargetScore = FMath::Max(1, NewVictoryTargetScore);
+
+	// PG TDM victory target replicated
+}
+
+int32 APGMultiplayerGameState::GetVictoryTargetScore() const
+{
+	return VictoryTargetScore;
+}
+
+int32 APGMultiplayerGameState::GetScoreRemainingForTeam(EPGTeam Team) const
+{
+	return FMath::Max(0, VictoryTargetScore - GetTeamScore(Team));
+}
+
+void APGMultiplayerGameState::OnRep_VictoryTargetScore(){}
 TArray<FPGScoreboardEntry> APGMultiplayerGameState::BuildScoreboardEntries() const
 {
 	TArray<FPGScoreboardEntry> Entries;
