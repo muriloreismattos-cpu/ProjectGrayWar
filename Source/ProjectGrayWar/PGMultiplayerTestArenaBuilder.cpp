@@ -1,4 +1,5 @@
 #include "PGMultiplayerTestArenaBuilder.h"
+#include "PGTDMMatchRulesBoard.h"
 #include "PGTDMLaneRouteMarker.h"
 #include "PGTDMSpawnZoneMarker.h"
 #include "PGTDMArenaSign.h"
@@ -50,6 +51,9 @@ APGMultiplayerTestArenaBuilder::APGMultiplayerTestArenaBuilder()
 	bSpawnTDMSpawnZoneMarkers = true;
 	// PG TDM lane route marker defaults
 	bSpawnTDMLaneRouteMarkers = true;
+	// PG TDM match rules board defaults
+	bSpawnTDMMatchRulesBoard = true;
+	TDMMatchRulesBoardClass = APGTDMMatchRulesBoard::StaticClass();
 	TDMLaneRouteMarkerClass = APGTDMLaneRouteMarker::StaticClass();
 	TDMSpawnZoneMarkerClass = APGTDMSpawnZoneMarker::StaticClass();
 	TDMArenaSignClass = APGTDMArenaSign::StaticClass();
@@ -125,6 +129,11 @@ void APGMultiplayerTestArenaBuilder::BuildMultiplayerTestArena()
 	{
 		// PG TDM lane route marker build call
 		BuildTDMLaneRouteMarkers();
+	if (bSpawnTDMMatchRulesBoard)
+	{
+		// PG TDM match rules board build call
+		BuildTDMMatchRulesBoard();
+	}
 	}
 	}
 	}
@@ -695,3 +704,44 @@ APGTDMLaneRouteMarker* APGMultiplayerTestArenaBuilder::SpawnTDMLaneRouteMarker(
 }
 // PG TDM lane route marker inline implementation include
 #include "PGTDMLaneRouteMarker.inl"
+
+
+void APGMultiplayerTestArenaBuilder::BuildTDMMatchRulesBoard()
+{
+	if (!GetWorld())
+	{
+		return;
+	}
+
+	TSubclassOf<APGTDMMatchRulesBoard> ClassToSpawn = TDMMatchRulesBoardClass;
+
+	if (!ClassToSpawn)
+	{
+		ClassToSpawn = APGTDMMatchRulesBoard::StaticClass();
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	const FVector BoardLocation = ToWorld(FVector(0.0f, -1745.0f, 18.0f));
+	const FRotator BoardRotation = GetYawRotation(0.0f);
+
+	APGTDMMatchRulesBoard* Board = GetWorld()->SpawnActor<APGTDMMatchRulesBoard>(
+		ClassToSpawn,
+		BoardLocation,
+		BoardRotation,
+		SpawnParams
+	);
+
+#if WITH_EDITOR
+	if (Board)
+	{
+		Board->SetActorLabel(TEXT("PG_TDM_Match_Rules_Board"));
+	}
+#endif
+
+	// PG TDM match rules board spawned
+}
+// PG TDM match rules board inline implementation include
+#include "PGTDMMatchRulesBoard.inl"

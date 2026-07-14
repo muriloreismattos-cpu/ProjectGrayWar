@@ -9,6 +9,7 @@ class APGTDMClassInfoBoard;
 class APGTDMArenaSign;
 class APGTDMSpawnZoneMarker;
 class APGTDMLaneRouteMarker;
+class APGTDMMatchRulesBoard;
 #include "PGMultiplayerTestArenaBuilder.generated.h"
 
 class UTextRenderComponent;
@@ -101,6 +102,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Lane Markers")
 	TSubclassOf<APGTDMLaneRouteMarker> TDMLaneRouteMarkerClass;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Rules Board")
+	bool bSpawnTDMMatchRulesBoard;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ProjectGrayWar|TDM|Rules Board")
+	TSubclassOf<APGTDMMatchRulesBoard> TDMMatchRulesBoardClass;
 
 	bool bHasBuilt;
 
@@ -113,6 +119,7 @@ protected:
 	void BuildTDMArenaDirectionSigns();
 	void BuildTDMSpawnZoneMarkers();
 	void BuildTDMLaneRouteMarkers();
+	void BuildTDMMatchRulesBoard();
 	APGTDMLaneRouteMarker* SpawnTDMLaneRouteMarker(const FString& Header, const FString& Body, const FColor& Color, const FVector& Location, float YawDegrees);
 	APGTDMSpawnZoneMarker* SpawnTDMSpawnZoneMarker(const FString& Header, const FString& Body, const FColor& Color, const FVector& Location, float YawDegrees);
 	APGTDMArenaSign* SpawnTDMArenaSign(const FString& Header, const FString& Body, const FColor& Color, const FVector& Location, float YawDegrees);
