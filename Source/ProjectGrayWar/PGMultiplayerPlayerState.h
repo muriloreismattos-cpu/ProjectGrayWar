@@ -43,6 +43,14 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Loadout")
 	FString GetLoadoutDisplayName() const;
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Loadout")
+	FString GetLoadoutRoleDescription() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Loadout")
+	FString GetLoadoutStatSummary() const;
+
+	UFUNCTION(BlueprintPure, Category = "ProjectGrayWar|Multiplayer|Loadout")
+	FString GetLoadoutGameplaySummary() const;
 	UFUNCTION(BlueprintCallable, Category = "ProjectGrayWar|Multiplayer|Combat")
 	void SetCombatState(float NewHealth, float NewMaxHealth, bool bNewAlive);
 

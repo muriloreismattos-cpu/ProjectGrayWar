@@ -158,6 +158,17 @@ void APGTDMLoadoutSelectPad::ApplyLoadoutToActor(AActor* OtherActor)
 	}
 
 	PGPlayerState->SetSelectedLoadout(PadLoadout);
+	if (APGMultiplayerGameState* LoadoutSummaryGameState = GetWorld()->GetGameState<APGMultiplayerGameState>())
+	{
+		// PG loadout gameplay summary feed message
+		LoadoutSummaryGameState->AddKillFeedMessage(
+			FString::Printf(
+				TEXT("%s: %s"),
+				*PGPlayerState->GetLoadoutDisplayName(),
+				*PGPlayerState->GetLoadoutGameplaySummary()
+			)
+		);
+	}
 	if (APGMultiplayerGameState* AnnouncerGameState = GetWorld()->GetGameState<APGMultiplayerGameState>())
 	{
 		// PG announcer loadout select feed message

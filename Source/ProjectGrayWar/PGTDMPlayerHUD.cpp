@@ -127,6 +127,21 @@ void APGTDMPlayerHUD::DrawLocalPlayerPanel(const APGMultiplayerPlayerState* PGPl
 		FColor::Yellow,
 		0.85f
 	); // PG TDM local streak HUD
+		DrawLine(
+		PGPlayerState->GetLoadoutRoleDescription(),
+		X,
+		Y,
+		FColor::Silver,
+		0.78f
+	); // PG TDM class identity HUD
+
+	DrawLine(
+		PGPlayerState->GetLoadoutStatSummary(),
+		X,
+		Y,
+		FColor::Silver,
+		0.74f
+	); // PG TDM class stats HUD
 	const bool bAlive = PGPlayerState->IsPlayerAlive();
 
 	if (bAlive)

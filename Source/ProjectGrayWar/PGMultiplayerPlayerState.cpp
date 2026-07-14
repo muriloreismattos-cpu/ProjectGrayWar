@@ -162,6 +162,71 @@ void APGMultiplayerPlayerState::OnRep_ReplicatedAlive()
 void APGMultiplayerPlayerState::OnRep_ReplicatedRespawnTimeRemaining()
 {
 }
+
+FString APGMultiplayerPlayerState::GetLoadoutRoleDescription() const
+{
+	switch (SelectedLoadout)
+	{
+	case EPGTDMLoadout::Assault:
+		return TEXT("Assault - balanced rifleman");
+
+	case EPGTDMLoadout::SMG:
+		return TEXT("SMG - fast CQB pressure");
+
+	case EPGTDMLoadout::Marksman:
+		return TEXT("Marksman - precision lane holder");
+
+	case EPGTDMLoadout::Support:
+		return TEXT("Support - armored anchor");
+
+	default:
+		return TEXT("Unknown loadout");
+	}
+}
+
+FString APGMultiplayerPlayerState::GetLoadoutStatSummary() const
+{
+	switch (SelectedLoadout)
+	{
+	case EPGTDMLoadout::Assault:
+		return TEXT("HP 100 | Armor 25 | Speed 600");
+
+	case EPGTDMLoadout::SMG:
+		return TEXT("HP 90 | Armor 10 | Speed 665");
+
+	case EPGTDMLoadout::Marksman:
+		return TEXT("HP 100 | Armor 5 | Speed 565");
+
+	case EPGTDMLoadout::Support:
+		return TEXT("HP 115 | Armor 35 | Speed 535");
+
+	default:
+		return TEXT("HP ? | Armor ? | Speed ?");
+	}
+}
+
+FString APGMultiplayerPlayerState::GetLoadoutGameplaySummary() const
+{
+	switch (SelectedLoadout)
+	{
+	case EPGTDMLoadout::Assault:
+		return TEXT("balanced health, armor, and movement");
+
+	case EPGTDMLoadout::SMG:
+		return TEXT("fastest movement, lower survivability");
+
+	case EPGTDMLoadout::Marksman:
+		return TEXT("slower precision class with light armor");
+
+	case EPGTDMLoadout::Support:
+		return TEXT("highest survivability, slowest movement");
+
+	default:
+		return TEXT("unknown role");
+	}
+}
+
+// PG TDM loadout identity summaries
 void APGMultiplayerPlayerState::OnRep_SelectedLoadout(){}
 void APGMultiplayerPlayerState::OnRep_CurrentKillStreak(){}
 void APGMultiplayerPlayerState::OnRep_BestKillStreak(){}
