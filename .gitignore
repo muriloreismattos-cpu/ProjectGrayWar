@@ -24,3 +24,6 @@ Thumbs.db
 *.backup_package*
 *.backup_package_*
 .pg_package_backups/
+_GrayWarBackups/
+Source/**/Backup_*/
+Source/**/Backup*/

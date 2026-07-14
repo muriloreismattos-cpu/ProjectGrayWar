@@ -6,6 +6,7 @@
 #include "TimerManager.h"
 #include "Containers/Map.h"
 #include "Containers/Array.h"
+#include "PGCODTypes.h"
 
 #include "PGCharacter.generated.h"
 
@@ -19,6 +20,8 @@ class UTextBlock;
 class UTextRenderComponent;
 class USoundBase;
 class UMaterialInterface;
+class UPGCODLoadoutComponent;
+class UPGCODWeaponDataAsset;
 class APGFragGrenade;
 
 USTRUCT(BlueprintType)
@@ -28,6 +31,27 @@ struct FPGWeaponConfig
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	FString WeaponName = TEXT("MP7");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|COD")
+	FName WeaponId = TEXT("MP7_TEST");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|COD")
+	EPGWeaponCategory WeaponCategory = EPGWeaponCategory::SubmachineGun;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|COD")
+	EPGFireMode DefaultFireMode = EPGFireMode::Auto;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|COD")
+	bool bSupportsAuto = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|COD")
+	bool bSupportsSemiAuto = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|COD")
+	bool bSupportsBurst = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config|COD")
+	bool bADSUsesTrueAim = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon Config")
 	float FireRate = 10.0f;
@@ -417,6 +441,16 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Weapon Config")
 	FPGWeaponConfig CurrentWeaponConfig;
 
+	// Optional COD-style create-a-class bridge. If no Data Asset is set, fallback inventory stays active.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GrayWar|CreateAClass", meta = (AllowPrivateAccess = "true"))
+	UPGCODLoadoutComponent* CODLoadoutComponent;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "GrayWar|CreateAClass", meta = (AllowPrivateAccess = "true"))
+	UPGCODWeaponDataAsset* PrimaryCODWeaponDataAsset;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "GrayWar|CreateAClass", meta = (AllowPrivateAccess = "true"))
+	UPGCODWeaponDataAsset* SecondaryCODWeaponDataAsset;
+
 	// Basic weapon inventory.
 	// Slot 0 = MP7
 	// Slot 1 = Rifle Test
@@ -719,6 +753,8 @@ private:
 	void EndRespawnInvulnerability();
 
 	void InitializeWeaponInventory();
+	bool RebuildWeaponInventoryFromCODAssets();
+	FPGWeaponConfig BuildWeaponConfigFromCODWeaponDataAsset(UPGCODWeaponDataAsset* WeaponDataAsset, const FPGWeaponConfig& FallbackConfig) const;
 
 	void EquipWeaponSlot1();
 	void EquipWeaponSlot2();

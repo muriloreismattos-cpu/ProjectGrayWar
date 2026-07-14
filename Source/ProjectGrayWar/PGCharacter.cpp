@@ -1,6 +1,8 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "PGCharacter.h"
+#include "PGCODLoadoutComponent.h"
+#include "PGCODWeaponDataAsset.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 
 #include "PGFragGrenade.h"
@@ -58,6 +60,10 @@ APGCharacter::APGCharacter()
 
 	SetReplicates(true);
 	SetReplicateMovement(true);
+
+	CODLoadoutComponent = CreateDefaultSubobject<UPGCODLoadoutComponent>(TEXT("CODLoadoutComponent"));
+	PrimaryCODWeaponDataAsset = nullptr;
+	SecondaryCODWeaponDataAsset = nullptr;
 
 	WalkSpeed = 600.0f;
 	SprintSpeed = 820.0f;
@@ -786,6 +792,9 @@ APGCharacter::APGCharacter()
 void APGCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// COD Bridge v3: rebuild optional COD Data Assets after Blueprint defaults are available.
+	RebuildWeaponInventoryFromCODAssets();
 
 	RespawnLocation = GetActorLocation();
 	RespawnRotation = GetActorRotation();
@@ -3071,6 +3080,12 @@ bool APGCharacter::IsADSCombatActive() const
 		return false;
 	}
 
+	// COD Bridge v3: weapon can opt out of ADS true aim, but default GrayWar/COD weapons keep it on.
+	if (!CurrentWeaponConfig.bADSUsesTrueAim)
+	{
+		return false;
+	}
+
 	if (bIsAiming)
 	{
 		return true;
@@ -3602,6 +3617,144 @@ void APGCharacter::EndRespawnInvulnerability()
 	UE_LOG(LogTemp, Warning, TEXT("Respawn protection ended"));
 }
 
+FPGWeaponConfig APGCharacter::BuildWeaponConfigFromCODWeaponDataAsset(UPGCODWeaponDataAsset* WeaponDataAsset, const FPGWeaponConfig& FallbackConfig) const
+{
+	FPGWeaponConfig Result = FallbackConfig;
+
+	if (!WeaponDataAsset)
+	{
+		return Result;
+	}
+
+	const FPGWeaponDefinition& Weapon = WeaponDataAsset->Weapon;
+
+	Result.WeaponId = Weapon.WeaponId;
+	Result.WeaponName = Weapon.DisplayName.IsEmpty()
+		? Weapon.WeaponId.ToString()
+		: Weapon.DisplayName;
+	Result.WeaponCategory = Weapon.Category;
+
+	Result.Damage = FMath::Max(0.0f, Weapon.Damage.Damage);
+	Result.MinimumDamage = FMath::Clamp(Weapon.Damage.MinimumDamage, 0.0f, Result.Damage);
+	Result.HeadshotMultiplier = FMath::Max(1.0f, Weapon.Damage.HeadshotMultiplier);
+	Result.DamageFalloffStart = FMath::Max(0.0f, Weapon.Damage.DamageFalloffStart);
+	Result.DamageFalloffEnd = FMath::Max(Result.DamageFalloffStart + 1.0f, Weapon.Damage.DamageFalloffEnd);
+
+	Result.MagazineSize = FMath::Max(1, Weapon.Ammo.MagazineSize);
+	Result.InitialReserveAmmo = FMath::Max(0, Weapon.Ammo.InitialReserveAmmo);
+	Result.ReloadDuration = FMath::Max(0.01f, Weapon.Ammo.ReloadDuration);
+	Result.TacticalReloadDuration = FMath::Max(0.01f, Weapon.Ammo.TacticalReloadDuration);
+	Result.EmptyReloadDuration = FMath::Max(0.01f, Weapon.Ammo.EmptyReloadDuration);
+
+	Result.HipFireSpreadDegrees = FMath::Max(0.0f, Weapon.Accuracy.HipFireSpreadDegrees);
+	Result.bADSUsesTrueAim = Weapon.Accuracy.bADSUsesTrueAim;
+	Result.AimSpreadDegrees = Result.bADSUsesTrueAim ? 0.0f : FMath::Max(0.0f, Weapon.Accuracy.AimSpreadDegrees);
+	Result.SprintSpreadDegrees = FMath::Max(0.0f, Weapon.Accuracy.SprintSpreadDegrees);
+	Result.MoveSpreadPenaltyDegrees = FMath::Max(0.0f, Weapon.Accuracy.MoveSpreadPenaltyDegrees);
+	Result.AirSpreadPenaltyDegrees = FMath::Max(0.0f, Weapon.Accuracy.AirSpreadPenaltyDegrees);
+	Result.SpreadIncreasePerShot = FMath::Max(0.0f, Weapon.Accuracy.SpreadIncreasePerShot);
+	Result.MaxSpreadBloomDegrees = FMath::Max(0.0f, Weapon.Accuracy.MaxSpreadBloomDegrees);
+	Result.SpreadRecoverySpeed = FMath::Max(0.0f, Weapon.Accuracy.SpreadRecoverySpeed);
+
+	Result.CameraRecoilPitch = FMath::Max(0.0f, Weapon.Recoil.HipCameraRecoilPitch);
+	Result.CameraRecoilYawMin = Weapon.Recoil.HipCameraRecoilYawMin;
+	Result.CameraRecoilYawMax = Weapon.Recoil.HipCameraRecoilYawMax;
+
+	const float FireRateShotsPerSecond = Weapon.Handling.FireRateRPM > 0.0f
+		? Weapon.Handling.FireRateRPM / 60.0f
+		: FallbackConfig.FireRate;
+	Result.FireRate = FMath::Max(0.01f, FireRateShotsPerSecond);
+	Result.DefaultFireMode = Weapon.Handling.DefaultFireMode;
+	Result.bSupportsAuto = Weapon.Handling.bSupportsAuto;
+	Result.bSupportsSemiAuto = Weapon.Handling.bSupportsSemiAuto;
+	Result.bSupportsBurst = Weapon.Handling.bSupportsBurst;
+	Result.bAutomaticFire = Result.DefaultFireMode == EPGFireMode::Auto && Result.bSupportsAuto;
+
+	if (!Result.bSupportsAuto && Result.bSupportsSemiAuto)
+	{
+		Result.bAutomaticFire = false;
+	}
+	else if (Result.bSupportsAuto && !Result.bSupportsSemiAuto)
+	{
+		Result.bAutomaticFire = true;
+	}
+
+	Result.WeaponWalkSpeed = FMath::Max(1.0f, Weapon.Handling.WeaponWalkSpeed);
+	Result.WeaponSprintSpeed = FMath::Max(1.0f, Weapon.Handling.WeaponSprintSpeed);
+	Result.WeaponAimWalkSpeed = FMath::Max(1.0f, Weapon.Handling.WeaponAimWalkSpeed);
+	Result.WeaponSwitchDuration = FMath::Max(0.01f, Weapon.Handling.WeaponSwitchDuration);
+
+	const float AimInTime = FMath::Max(0.01f, Weapon.Handling.AimInTime);
+	Result.WeaponAimInterpSpeed = FMath::Clamp(2.0f / AimInTime, 6.0f, 24.0f);
+
+	return Result;
+}
+
+bool APGCharacter::RebuildWeaponInventoryFromCODAssets()
+{
+	TArray<UPGCODWeaponDataAsset*> CODWeapons;
+
+	if (PrimaryCODWeaponDataAsset)
+	{
+		CODWeapons.Add(PrimaryCODWeaponDataAsset);
+	}
+
+	if (SecondaryCODWeaponDataAsset)
+	{
+		CODWeapons.Add(SecondaryCODWeaponDataAsset);
+	}
+
+	if (CODWeapons.Num() == 0 && CODLoadoutComponent && CODLoadoutComponent->IsCurrentLoadoutUsable())
+	{
+		const FPGPlayerLoadout Loadout = CODLoadoutComponent->GetCurrentLoadout();
+
+		if (UPGCODWeaponDataAsset* PrimaryWeapon = CODLoadoutComponent->FindWeapon(Loadout.PrimaryWeaponId))
+		{
+			CODWeapons.Add(PrimaryWeapon);
+		}
+
+		if (UPGCODWeaponDataAsset* SecondaryWeapon = CODLoadoutComponent->FindWeapon(Loadout.SecondaryWeaponId))
+		{
+			CODWeapons.Add(SecondaryWeapon);
+		}
+	}
+
+	if (CODWeapons.Num() == 0)
+	{
+		return false;
+	}
+
+	const FPGWeaponConfig FallbackPrimary = WeaponInventory.IsValidIndex(0) ? WeaponInventory[0] : CurrentWeaponConfig;
+	const FPGWeaponConfig FallbackSecondary = WeaponInventory.IsValidIndex(1) ? WeaponInventory[1] : FallbackPrimary;
+
+	WeaponInventory.Empty();
+	SavedMagazineAmmoByWeapon.Empty();
+	SavedReserveAmmoByWeapon.Empty();
+
+	for (int32 Index = 0; Index < CODWeapons.Num(); ++Index)
+	{
+		const FPGWeaponConfig& FallbackConfig = (Index == 0) ? FallbackPrimary : FallbackSecondary;
+		WeaponInventory.Add(BuildWeaponConfigFromCODWeaponDataAsset(CODWeapons[Index], FallbackConfig));
+	}
+
+	if (!WeaponInventory.IsValidIndex(0))
+	{
+		return false;
+	}
+
+	CurrentWeaponSlotIndex = 0;
+	CurrentWeaponConfig = WeaponInventory[CurrentWeaponSlotIndex];
+	PendingWeaponConfig = CurrentWeaponConfig;
+
+	ApplyWeaponConfig();
+	RestoreCurrentWeaponAmmoOrInitialize();
+	ApplyCurrentMovementSpeed();
+	UpdateTargetFOV();
+	UpdateCrosshairVisibility();
+
+	UE_LOG(LogTemp, Warning, TEXT("COD loadout bridge active | Weapons loaded: %d | Primary: %s"), WeaponInventory.Num(), *CurrentWeaponConfig.WeaponName);
+	return true;
+}
 void APGCharacter::InitializeWeaponInventory()
 {
 	WeaponInventory.Empty();
@@ -3611,6 +3764,13 @@ void APGCharacter::InitializeWeaponInventory()
 	MP7Config.WeaponName = TEXT("MP7");
 	MP7Config.FireRate = 10.0f;
 	MP7Config.bAutomaticFire = true;
+	MP7Config.WeaponId = TEXT("MP7_TEST");
+	MP7Config.WeaponCategory = EPGWeaponCategory::SubmachineGun;
+	MP7Config.DefaultFireMode = EPGFireMode::Auto;
+	MP7Config.bSupportsAuto = true;
+	MP7Config.bSupportsSemiAuto = true;
+	MP7Config.bSupportsBurst = false;
+	MP7Config.bADSUsesTrueAim = true;
 
 	MP7Config.WeaponWalkSpeed = 610.0f;
 	MP7Config.WeaponSprintSpeed = 840.0f;
@@ -3696,6 +3856,13 @@ void APGCharacter::InitializeWeaponInventory()
 	RifleConfig.WeaponName = TEXT("Rifle Test");
 	RifleConfig.FireRate = 7.0f;
 	RifleConfig.bAutomaticFire = false;
+	RifleConfig.WeaponId = TEXT("RIFLE_TEST");
+	RifleConfig.WeaponCategory = EPGWeaponCategory::AssaultRifle;
+	RifleConfig.DefaultFireMode = EPGFireMode::SemiAuto;
+	RifleConfig.bSupportsAuto = true;
+	RifleConfig.bSupportsSemiAuto = true;
+	RifleConfig.bSupportsBurst = false;
+	RifleConfig.bADSUsesTrueAim = true;
 
 	RifleConfig.WeaponWalkSpeed = 570.0f;
 	RifleConfig.WeaponSprintSpeed = 790.0f;
@@ -3856,12 +4023,34 @@ void APGCharacter::ToggleFireMode()
 		return;
 	}
 
-	CurrentWeaponConfig.bAutomaticFire = !CurrentWeaponConfig.bAutomaticFire;
+	const bool bCanAuto = CurrentWeaponConfig.bSupportsAuto;
+	const bool bCanSemi = CurrentWeaponConfig.bSupportsSemiAuto;
+
+	if (bCanAuto && bCanSemi)
+	{
+		CurrentWeaponConfig.bAutomaticFire = !CurrentWeaponConfig.bAutomaticFire;
+	}
+	else if (bCanAuto)
+	{
+		CurrentWeaponConfig.bAutomaticFire = true;
+	}
+	else if (bCanSemi)
+	{
+		CurrentWeaponConfig.bAutomaticFire = false;
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Weapon has no supported fire mode: %s"), *CurrentWeaponConfig.WeaponName);
+		return;
+	}
+
 	bCurrentWeaponAutomaticFire = CurrentWeaponConfig.bAutomaticFire;
+	CurrentWeaponConfig.DefaultFireMode = bCurrentWeaponAutomaticFire ? EPGFireMode::Auto : EPGFireMode::SemiAuto;
 
 	if (WeaponInventory.IsValidIndex(CurrentWeaponSlotIndex))
 	{
 		WeaponInventory[CurrentWeaponSlotIndex].bAutomaticFire = CurrentWeaponConfig.bAutomaticFire;
+		WeaponInventory[CurrentWeaponSlotIndex].DefaultFireMode = CurrentWeaponConfig.DefaultFireMode;
 	}
 
 	bIsFiring = false;
@@ -3876,6 +4065,7 @@ void APGCharacter::ToggleFireMode()
 		bCurrentWeaponAutomaticFire ? TEXT("AUTO") : TEXT("SEMI")
 	);
 }
+
 
 void APGCharacter::EquipMP7()
 {
@@ -4045,6 +4235,16 @@ void APGCharacter::RestoreCurrentWeaponAmmoOrInitialize()
 void APGCharacter::ApplyWeaponConfig()
 {
 	FireRate = FMath::Max(0.01f, CurrentWeaponConfig.FireRate);
+
+	if (CurrentWeaponConfig.bAutomaticFire && !CurrentWeaponConfig.bSupportsAuto)
+	{
+		CurrentWeaponConfig.bAutomaticFire = false;
+	}
+	else if (!CurrentWeaponConfig.bAutomaticFire && !CurrentWeaponConfig.bSupportsSemiAuto && CurrentWeaponConfig.bSupportsAuto)
+	{
+		CurrentWeaponConfig.bAutomaticFire = true;
+	}
+
 	bCurrentWeaponAutomaticFire = CurrentWeaponConfig.bAutomaticFire;
 	TimeBetweenShots = 1.0f / FireRate;
 
