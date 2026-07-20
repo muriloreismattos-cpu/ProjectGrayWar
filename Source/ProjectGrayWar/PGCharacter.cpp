@@ -45,6 +45,7 @@
 #include "Math/UnrealMathUtility.h"
 #include <initializer_list>
 #include "UObject/UObjectGlobals.h"
+#include "GameFramework/PlayerState.h"
 
 namespace
 {
@@ -331,6 +332,48 @@ bool PG55BApplyModifierAssetToConfig(UObject* ModifierAsset, FPGWeaponConfig& Co
 // In ADS, bullets use a single camera-centered trace, spread bloom is zero,
 // fire camera shake is disabled, recoil recovery is cleared, and the ADS viewmodel is locked.
 // This is intended to stop CS-style shots climbing above the ADS sight.
+
+namespace
+{
+	int32 PG59ReadIntFromObject(const UObject* Object, std::initializer_list<const TCHAR*> Names, int32 DefaultValue)
+	{
+		if (!Object)
+		{
+			return DefaultValue;
+		}
+
+		for (const TCHAR* Name : Names)
+		{
+			if (!Name)
+			{
+				continue;
+			}
+
+			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
+			if (!Property)
+			{
+				continue;
+			}
+
+			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
+			{
+				return IntProperty->GetPropertyValue_InContainer(Object);
+			}
+
+			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
+			{
+				return FMath::RoundToInt(FloatProperty->GetPropertyValue_InContainer(Object));
+			}
+
+			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
+			{
+				return FMath::RoundToInt(static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(Object)));
+			}
+		}
+
+		return DefaultValue;
+	}
+}
 APGCharacter::APGCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -2149,6 +2192,16 @@ void APGCharacter::SetRespawnPoint(const FVector& NewRespawnLocation, const FRot
 
 void APGCharacter::AddScore(int32 Amount, const FString& Reason)
 {
+	// Package59: keep PlayerState score in sync with the Character scoring path used by targets/bots.
+	// The older HUD polish was reading PlayerState, while GrayWar combat score lives in APGCharacter::AddScore.
+	if (Amount > 0)
+	{
+		if (APlayerState* PS = GetPlayerState())
+		{
+			PS->SetScore(PS->GetScore() + static_cast<float>(Amount));
+		}
+	}
+
 	if (Amount == 0)
 	{
 		return;
@@ -3727,6 +3780,9 @@ void APGCharacter::Die()
 	}
 
 	bIsDead = true;
+	// Package59B: visual combat death sync.
+	PGHUDCombatDeaths++;
+	PGHUDCombatStreak = 0;
 	// Package53D death marker: restore full ammo once the next life starts.
 	bPGAmmoResetPendingAfterDeath = true;
 
@@ -5038,6 +5094,35 @@ void APGCharacter::UpdateCrosshairVisibility()
 
 void APGCharacter::ShowHitMarker(bool bHeadshot, bool bKilled)
 {
+	// Package59B: reliable visual combat scoring.
+	// ShowHitMarker is the most reliable signal right now because it is called from the confirmed hit path.
+	const int32 PG59BScoreGain = bKilled ? (bHeadshot ? 150 : 100) : (bHeadshot ? 25 : 10);
+	PGHUDCombatScore += PG59BScoreGain;
+
+	if (bKilled)
+	{
+		PGHUDCombatKills++;
+		PGHUDCombatStreak++;
+	}
+	else if (PGHUDCombatStreak < 0)
+	{
+		PGHUDCombatStreak = 0;
+	}
+
+	if (APlayerState* PS = GetPlayerState())
+	{
+		PS->SetScore(static_cast<float>(PGHUDCombatScore));
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Package59B visual score event | Gain=%d Total=%d Kills=%d Headshot=%s Kill=%s"), PG59BScoreGain, PGHUDCombatScore, PGHUDCombatKills, bHeadshot ? TEXT("true") : TEXT("false"), bKilled ? TEXT("true") : TEXT("false"));
+
+	// Package59: feed the Canvas HUD hitmarker. This does not depend on old UMG widgets.
+	PGHUDHitMarkerStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	PGHUDHitMarkerDuration = bKilled ? 0.42f : 0.26f;
+	bPGHUDHitMarkerHeadshot = bHeadshot;
+	bPGHUDHitMarkerKill = bKilled;
+	UE_LOG(LogTemp, Verbose, TEXT("Package59 hitmarker armed | Headshot=%s Kill=%s"), bHeadshot ? TEXT("true") : TEXT("false"), bKilled ? TEXT("true") : TEXT("false"));
+
 	if (!HitMarkerWidget || !GetWorld())
 	{
 		return;
@@ -6149,3 +6234,54 @@ void APGCharacter::PG55ApplyAttachmentAndPerkModifiersToRuntimeInventory()
 
 	UE_LOG(LogTemp, Warning, TEXT("Package55 attachment/perk runtime bridge active. PrimaryAttachments=%d SecondaryAttachments=%d Perks=%d"), PrimaryAttachments.Num(), SecondaryAttachments.Num(), Perks.Num());
 }
+int32 APGCharacter::GetHUDCombatScore() const
+{
+	return PGHUDCombatScore;
+}
+int32 APGCharacter::GetHUDCombatKills() const
+{
+	return PGHUDCombatKills;
+}
+int32 APGCharacter::GetHUDCombatDeaths() const
+{
+	return PGHUDCombatDeaths;
+}
+int32 APGCharacter::GetHUDCombatStreak() const
+{
+	return PGHUDCombatStreak;
+}
+
+
+float APGCharacter::GetHUDHitMarkerAlpha() const
+{
+	if (!GetWorld() || PGHUDHitMarkerDuration <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	const float Age = GetWorld()->GetTimeSeconds() - PGHUDHitMarkerStartTime;
+	if (Age < 0.0f || Age > PGHUDHitMarkerDuration)
+	{
+		return 0.0f;
+	}
+
+	const float FadeStart = PGHUDHitMarkerDuration * 0.45f;
+	if (Age <= FadeStart)
+	{
+		return 1.0f;
+	}
+
+	const float FadeT = (Age - FadeStart) / FMath::Max(0.01f, PGHUDHitMarkerDuration - FadeStart);
+	return FMath::Clamp(1.0f - FadeT, 0.0f, 1.0f);
+}
+
+bool APGCharacter::IsHUDHitMarkerKill() const
+{
+	return bPGHUDHitMarkerKill;
+}
+
+bool APGCharacter::IsHUDHitMarkerHeadshot() const
+{
+	return bPGHUDHitMarkerHeadshot;
+}
+

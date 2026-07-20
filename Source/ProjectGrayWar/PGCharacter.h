@@ -843,4 +843,27 @@ private:
 private:
 	// Package55: applies COD attachment/perk modifiers after weapon data assets are applied.
 	void PG55ApplyAttachmentAndPerkModifiersToRuntimeInventory();
+
+public:
+	// Package59: combat HUD bridge. These are read by PGTDMPlayerHUD.
+	int32 GetHUDCombatScore() const;
+	int32 GetHUDCombatKills() const;
+	int32 GetHUDCombatDeaths() const;
+	int32 GetHUDCombatStreak() const;
+	float GetHUDHitMarkerAlpha() const;
+	bool IsHUDHitMarkerKill() const;
+	bool IsHUDHitMarkerHeadshot() const;
+
+private:
+	// Package59: canvas HUD hitmarker state, independent from old UMG widgets.
+
+	// Package59B: reliable local visual combat score used by the Canvas HUD.
+	int32 PGHUDCombatScore = 0;
+	int32 PGHUDCombatKills = 0;
+	int32 PGHUDCombatDeaths = 0;
+	int32 PGHUDCombatStreak = 0;
+	float PGHUDHitMarkerStartTime = -1000.0f;
+	float PGHUDHitMarkerDuration = 0.0f;
+	bool bPGHUDHitMarkerHeadshot = false;
+	bool bPGHUDHitMarkerKill = false;
 };
