@@ -1,76 +1,302 @@
 #include "PGTDMPlayerHUD.h"
 
+
+
 #include "PGCharacter.h"
-#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Camera/CameraComponent.h"
+#include <initializer_list>
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
-#include "UObject/UnrealType.h"
-#include "Blueprint/WidgetLayoutLibrary.h"
-#include "UObject/SoftObjectPtr.h"
 #include "InputCoreTypes.h"
-#include "Containers/Map.h"
-#include "Math/UnrealMathUtility.h"
+#include "UObject/SoftObjectPtr.h"
+#include "UObject/UnrealType.h"
 
 namespace
 {
-	struct FPG56ScoreboardRow
+	struct FPG65HudSnapshot
 	{
-		FString Name;
-		int32 Team = 0;
-		int32 Score = 0;
+		float Health = 100.0f;
+		float MaxHealth = 100.0f;
+		float Armor = 0.0f;
+		float MaxArmor = 100.0f;
+
+		int32 Ammo = 0;
+		int32 ReserveAmmo = 0;
+		int32 WeaponSlot = 1;
+		FString WeaponName = TEXT("GW WEAPON");
+		FString FireMode = TEXT("AUTO");
+
 		int32 Kills = 0;
 		int32 Deaths = 0;
-		bool bIsLocal = false;
+		int32 Score = 0;
+		int32 Streak = 0;
+		int32 TeamId = 0;
+
+		bool bADS = false;
+		bool bDead = false;
+
+		float HitMarkerAlpha = 0.0f;
+		bool bHitMarkerKill = false;
+		bool bHitMarkerHeadshot = false;
 	};
 
-	struct FPG56KillfeedLine
+	struct FPG65ScorePopup
+	{
+		bool bHasBaseline = false;
+		TWeakObjectPtr<APlayerState> BaselinePlayerState;
+		TWeakObjectPtr<APawn> BaselinePawn;
+		int32 LastScore = 0;
+		int32 LastKills = 0;
+		FString Text;
+		float StartTime = -1000.0f;
+		float LastEventTime = -1000.0f;
+		int32 Streak = 0;
+	};
+
+	struct FPG65FeedLine
 	{
 		FString Text;
 		float TimeSeconds = 0.0f;
 	};
 
-	static TMap<TWeakObjectPtr<APlayerState>, float> GPG56KnownScores;
-	static TArray<FPG56KillfeedLine> GPG56Killfeed;
+	struct FPG65PlayerTrack
+	{
+		bool bHasBaseline = false;
+		int32 Kills = 0;
+		int32 Deaths = 0;
+	};
 
-	bool PG56ReadFloatProperty(const UObject* Object, std::initializer_list<const TCHAR*> Names, float& OutValue)
+	static FPG65ScorePopup GPG65Popup;
+	static TArray<FPG65FeedLine> GPG65SyntheticKillfeed;
+	static TMap<FString, FPG65PlayerTrack> GPG65PlayerTracks;
+	static bool bGPG65WidgetCleanupDone = false;
+
+	struct FPG65EGuaranteedPopupState
+	{
+		bool bHasBaseline = false;
+		TWeakObjectPtr<APlayerState> PlayerState;
+		TWeakObjectPtr<APawn> Pawn;
+		int32 LastScore = 0;
+		int32 LastKills = 0;
+		bool bWasHitKill = false;
+		int32 Streak = 0;
+		FString Text;
+		float StartTime = -1000.0f;
+		float LastTriggerTime = -1000.0f;
+	};
+
+	static FPG65EGuaranteedPopupState GPG65EGuaranteedPopup;
+
+	TArray<FName> PG65Names(std::initializer_list<const TCHAR*> InNames)
+	{
+		TArray<FName> Out;
+		for (const TCHAR* Name : InNames)
+		{
+			Out.Add(FName(Name));
+		}
+		return Out;
+	}
+
+	bool PG65FunctionHasOnlyReturnParam(const UFunction* Function)
+	{
+		if (!Function)
+		{
+			return false;
+		}
+
+		for (TFieldIterator<FProperty> It(Function); It; ++It)
+		{
+			const FProperty* Property = *It;
+			if (!Property || !Property->HasAnyPropertyFlags(CPF_Parm))
+			{
+				continue;
+			}
+
+			if (!Property->HasAnyPropertyFlags(CPF_ReturnParm))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	const FProperty* PG65FindReturnProperty(const UFunction* Function)
+	{
+		if (!Function)
+		{
+			return nullptr;
+		}
+
+		for (TFieldIterator<FProperty> It(Function); It; ++It)
+		{
+			const FProperty* Property = *It;
+			if (Property && Property->HasAnyPropertyFlags(CPF_ReturnParm))
+			{
+				return Property;
+			}
+		}
+
+		return nullptr;
+	}
+
+	bool PG65ReadNumericPropertyValue(const FProperty* Property, const void* ValuePtr, double& OutValue)
+	{
+		if (!Property || !ValuePtr)
+		{
+			return false;
+		}
+
+		if (const FEnumProperty* EnumProperty = CastField<FEnumProperty>(Property))
+		{
+			const FNumericProperty* Underlying = EnumProperty->GetUnderlyingProperty();
+			OutValue = static_cast<double>(Underlying->GetSignedIntPropertyValue(ValuePtr));
+			return true;
+		}
+
+		if (const FByteProperty* ByteProperty = CastField<FByteProperty>(Property))
+		{
+			OutValue = static_cast<double>(ByteProperty->GetPropertyValue(ValuePtr));
+			return true;
+		}
+
+		if (const FNumericProperty* NumericProperty = CastField<FNumericProperty>(Property))
+		{
+		if (NumericProperty->IsInteger())
+		{
+			// UE 5.6 compatibility: FNumericProperty does not expose IsUnsigned().
+			OutValue = static_cast<double>(NumericProperty->GetSignedIntPropertyValue(ValuePtr));
+			return true;
+		}
+
+			if (NumericProperty->IsFloatingPoint())
+			{
+				OutValue = NumericProperty->GetFloatingPointPropertyValue(ValuePtr);
+				return true;
+			}
+		}
+
+		if (const FBoolProperty* BoolProperty = CastField<FBoolProperty>(Property))
+		{
+			OutValue = BoolProperty->GetPropertyValue(ValuePtr) ? 1.0 : 0.0;
+			return true;
+		}
+
+		return false;
+	}
+
+	bool PG65ReadBoolPropertyValue(const FProperty* Property, const void* ValuePtr, bool& OutValue)
+	{
+		if (!Property || !ValuePtr)
+		{
+			return false;
+		}
+
+		if (const FBoolProperty* BoolProperty = CastField<FBoolProperty>(Property))
+		{
+			OutValue = BoolProperty->GetPropertyValue(ValuePtr);
+			return true;
+		}
+
+		double NumericValue = 0.0;
+		if (PG65ReadNumericPropertyValue(Property, ValuePtr, NumericValue))
+		{
+			OutValue = !FMath::IsNearlyZero(NumericValue);
+			return true;
+		}
+
+		return false;
+	}
+
+	bool PG65ReadStringPropertyValue(const FProperty* Property, const void* ValuePtr, FString& OutValue)
+	{
+		if (!Property || !ValuePtr)
+		{
+			return false;
+		}
+
+		if (const FTextProperty* TextProperty = CastField<FTextProperty>(Property))
+		{
+			OutValue = TextProperty->GetPropertyValue(ValuePtr).ToString();
+			return !OutValue.IsEmpty();
+		}
+
+		if (const FStrProperty* StrProperty = CastField<FStrProperty>(Property))
+		{
+			OutValue = StrProperty->GetPropertyValue(ValuePtr);
+			return !OutValue.IsEmpty();
+		}
+
+		if (const FNameProperty* NameProperty = CastField<FNameProperty>(Property))
+		{
+			OutValue = NameProperty->GetPropertyValue(ValuePtr).ToString();
+			return !OutValue.IsEmpty();
+		}
+
+		if (const FEnumProperty* EnumProperty = CastField<FEnumProperty>(Property))
+		{
+			const FNumericProperty* Underlying = EnumProperty->GetUnderlyingProperty();
+			const int64 RawValue = Underlying->GetSignedIntPropertyValue(ValuePtr);
+			if (const UEnum* Enum = EnumProperty->GetEnum())
+			{
+				OutValue = Enum->GetNameStringByValue(RawValue);
+				return !OutValue.IsEmpty();
+			}
+		}
+
+		if (const FByteProperty* ByteProperty = CastField<FByteProperty>(Property))
+		{
+			const uint8 RawValue = ByteProperty->GetPropertyValue(ValuePtr);
+			if (const UEnum* Enum = ByteProperty->Enum)
+			{
+				OutValue = Enum->GetNameStringByValue(RawValue);
+				return !OutValue.IsEmpty();
+			}
+
+			OutValue = FString::FromInt(static_cast<int32>(RawValue));
+			return true;
+		}
+
+		return false;
+	}
+
+	FProperty* PG65FindProperty(const UObject* Object, const TArray<FName>& Names)
+	{
+		if (!Object)
+		{
+			return nullptr;
+		}
+
+		for (const FName& Name : Names)
+		{
+			if (FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), Name))
+			{
+				return Property;
+			}
+		}
+
+		return nullptr;
+	}
+
+	bool PG65ReadFloatProperty(const UObject* Object, const TArray<FName>& Names, float& OutValue)
 	{
 		if (!Object)
 		{
 			return false;
 		}
 
-		for (const TCHAR* Name : Names)
+		if (FProperty* Property = PG65FindProperty(Object, Names))
 		{
-			if (!Name)
+			double NumericValue = 0.0;
+			if (PG65ReadNumericPropertyValue(Property, Property->ContainerPtrToValuePtr<void>(Object), NumericValue))
 			{
-				continue;
-			}
-
-			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
-			if (!Property)
-			{
-				continue;
-			}
-
-			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
-			{
-				OutValue = FloatProperty->GetPropertyValue_InContainer(Object);
-				return true;
-			}
-
-			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
-			{
-				OutValue = static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(Object));
-				return true;
-			}
-
-			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
-			{
-				OutValue = static_cast<float>(IntProperty->GetPropertyValue_InContainer(Object));
+				OutValue = static_cast<float>(NumericValue);
 				return true;
 			}
 		}
@@ -78,56 +304,737 @@ namespace
 		return false;
 	}
 
-	int32 PG56ReadIntProperty(const UObject* Object, std::initializer_list<const TCHAR*> Names, int32 DefaultValue)
+	bool PG65ReadIntProperty(const UObject* Object, const TArray<FName>& Names, int32& OutValue)
 	{
-		float Value = 0.0f;
-		return PG56ReadFloatProperty(Object, Names, Value) ? FMath::RoundToInt(Value) : DefaultValue;
+		if (!Object)
+		{
+			return false;
+		}
+
+		if (FProperty* Property = PG65FindProperty(Object, Names))
+		{
+			double NumericValue = 0.0;
+			if (PG65ReadNumericPropertyValue(Property, Property->ContainerPtrToValuePtr<void>(Object), NumericValue))
+			{
+				OutValue = FMath::RoundToInt(NumericValue);
+				return true;
+			}
+		}
+
+		return false;
 	}
 
-	int32 PG56GetTeamId(const APlayerState* PlayerState)
+	bool PG65ReadBoolProperty(const UObject* Object, const TArray<FName>& Names, bool& OutValue)
+	{
+		if (!Object)
+		{
+			return false;
+		}
+
+		if (FProperty* Property = PG65FindProperty(Object, Names))
+		{
+			return PG65ReadBoolPropertyValue(Property, Property->ContainerPtrToValuePtr<void>(Object), OutValue);
+		}
+
+		return false;
+	}
+
+	bool PG65ReadStringProperty(const UObject* Object, const TArray<FName>& Names, FString& OutValue)
+	{
+		if (!Object)
+		{
+			return false;
+		}
+
+		if (FProperty* Property = PG65FindProperty(Object, Names))
+		{
+			return PG65ReadStringPropertyValue(Property, Property->ContainerPtrToValuePtr<void>(Object), OutValue);
+		}
+
+		return false;
+	}
+
+	bool PG65ReadStructFieldNumeric(const UObject* Object, const TArray<FName>& StructNames, const TArray<FName>& FieldNames, double& OutValue)
+	{
+		if (!Object)
+		{
+			return false;
+		}
+
+		for (const FName& StructName : StructNames)
+		{
+			const FStructProperty* StructProperty = FindFProperty<FStructProperty>(Object->GetClass(), StructName);
+			if (!StructProperty || !StructProperty->Struct)
+			{
+				continue;
+			}
+
+			const void* StructPtr = StructProperty->ContainerPtrToValuePtr<void>(Object);
+			for (const FName& FieldName : FieldNames)
+			{
+				const FProperty* Field = StructProperty->Struct->FindPropertyByName(FieldName);
+				if (Field && PG65ReadNumericPropertyValue(Field, Field->ContainerPtrToValuePtr<void>(StructPtr), OutValue))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	bool PG65ReadStructFieldString(const UObject* Object, const TArray<FName>& StructNames, const TArray<FName>& FieldNames, FString& OutValue)
+	{
+		if (!Object)
+		{
+			return false;
+		}
+
+		for (const FName& StructName : StructNames)
+		{
+			const FStructProperty* StructProperty = FindFProperty<FStructProperty>(Object->GetClass(), StructName);
+			if (!StructProperty || !StructProperty->Struct)
+			{
+				continue;
+			}
+
+			const void* StructPtr = StructProperty->ContainerPtrToValuePtr<void>(Object);
+			for (const FName& FieldName : FieldNames)
+			{
+				const FProperty* Field = StructProperty->Struct->FindPropertyByName(FieldName);
+				if (Field && PG65ReadStringPropertyValue(Field, Field->ContainerPtrToValuePtr<void>(StructPtr), OutValue))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	bool PG65CallNoParamNumber(UObject* Object, const TArray<FName>& FunctionNames, double& OutValue)
+	{
+		if (!Object)
+		{
+			return false;
+		}
+
+		for (const FName& FunctionName : FunctionNames)
+		{
+			UFunction* Function = Object->FindFunction(FunctionName);
+			if (!Function || !PG65FunctionHasOnlyReturnParam(Function))
+			{
+				continue;
+			}
+
+			const FProperty* ReturnProperty = PG65FindReturnProperty(Function);
+			if (!ReturnProperty)
+			{
+				continue;
+			}
+
+			TArray<uint8> Params;
+			Params.SetNumZeroed(Function->ParmsSize);
+			Function->InitializeStruct(Params.GetData());
+			Object->ProcessEvent(Function, Params.GetData());
+
+			const bool bOK = PG65ReadNumericPropertyValue(ReturnProperty, ReturnProperty->ContainerPtrToValuePtr<void>(Params.GetData()), OutValue);
+
+			Function->DestroyStruct(Params.GetData());
+
+			if (bOK)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG65CallNoParamBool(UObject* Object, const TArray<FName>& FunctionNames, bool& OutValue)
+	{
+		if (!Object)
+		{
+			return false;
+		}
+
+		for (const FName& FunctionName : FunctionNames)
+		{
+			UFunction* Function = Object->FindFunction(FunctionName);
+			if (!Function || !PG65FunctionHasOnlyReturnParam(Function))
+			{
+				continue;
+			}
+
+			const FProperty* ReturnProperty = PG65FindReturnProperty(Function);
+			if (!ReturnProperty)
+			{
+				continue;
+			}
+
+			TArray<uint8> Params;
+			Params.SetNumZeroed(Function->ParmsSize);
+			Function->InitializeStruct(Params.GetData());
+			Object->ProcessEvent(Function, Params.GetData());
+
+			const bool bOK = PG65ReadBoolPropertyValue(ReturnProperty, ReturnProperty->ContainerPtrToValuePtr<void>(Params.GetData()), OutValue);
+
+			Function->DestroyStruct(Params.GetData());
+
+			if (bOK)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG65CallNoParamString(UObject* Object, const TArray<FName>& FunctionNames, FString& OutValue)
+	{
+		if (!Object)
+		{
+			return false;
+		}
+
+		for (const FName& FunctionName : FunctionNames)
+		{
+			UFunction* Function = Object->FindFunction(FunctionName);
+			if (!Function || !PG65FunctionHasOnlyReturnParam(Function))
+			{
+				continue;
+			}
+
+			const FProperty* ReturnProperty = PG65FindReturnProperty(Function);
+			if (!ReturnProperty)
+			{
+				continue;
+			}
+
+			TArray<uint8> Params;
+			Params.SetNumZeroed(Function->ParmsSize);
+			Function->InitializeStruct(Params.GetData());
+			Object->ProcessEvent(Function, Params.GetData());
+
+			FString LocalValue;
+			const bool bOK = PG65ReadStringPropertyValue(ReturnProperty, ReturnProperty->ContainerPtrToValuePtr<void>(Params.GetData()), LocalValue);
+
+			Function->DestroyStruct(Params.GetData());
+
+			if (bOK && !LocalValue.IsEmpty())
+			{
+				OutValue = LocalValue;
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool PG65ReadFloatAny(UObject* Object, const TArray<FName>& FunctionNames, const TArray<FName>& PropertyNames, float& OutValue)
+	{
+		double NumberValue = 0.0;
+		if (PG65CallNoParamNumber(Object, FunctionNames, NumberValue))
+		{
+			OutValue = static_cast<float>(NumberValue);
+			return true;
+		}
+
+		return PG65ReadFloatProperty(Object, PropertyNames, OutValue);
+	}
+
+	bool PG65ReadIntAny(UObject* Object, const TArray<FName>& FunctionNames, const TArray<FName>& PropertyNames, int32& OutValue)
+	{
+		double NumberValue = 0.0;
+		if (PG65CallNoParamNumber(Object, FunctionNames, NumberValue))
+		{
+			OutValue = FMath::RoundToInt(NumberValue);
+			return true;
+		}
+
+		return PG65ReadIntProperty(Object, PropertyNames, OutValue);
+	}
+
+	bool PG65ReadBoolAny(UObject* Object, const TArray<FName>& FunctionNames, const TArray<FName>& PropertyNames, bool& OutValue)
+	{
+		if (PG65CallNoParamBool(Object, FunctionNames, OutValue))
+		{
+			return true;
+		}
+
+		return PG65ReadBoolProperty(Object, PropertyNames, OutValue);
+	}
+
+	bool PG65ReadStringAny(UObject* Object, const TArray<FName>& FunctionNames, const TArray<FName>& PropertyNames, FString& OutValue)
+	{
+		if (PG65CallNoParamString(Object, FunctionNames, OutValue))
+		{
+			return true;
+		}
+
+		return PG65ReadStringProperty(Object, PropertyNames, OutValue);
+	}
+
+	bool PG65ReadExplicitKills(UObject* Object, int32& OutKills)
+	{
+		return PG65ReadIntAny(
+			Object,
+			PG65Names({ TEXT("GetKills"), TEXT("GetKillCount"), TEXT("GetEliminations"), TEXT("GetTotalKills"), TEXT("GetMatchKills"), TEXT("GetHUDCombatKills") }),
+			PG65Names({ TEXT("Kills"), TEXT("KillCount"), TEXT("Eliminations"), TEXT("TotalKills"), TEXT("MatchKills"), TEXT("HUDCombatKills"), TEXT("PGHUDCombatKills") }),
+			OutKills);
+	}
+
+	bool PG65ReadExplicitDeaths(UObject* Object, int32& OutDeaths)
+	{
+		return PG65ReadIntAny(
+			Object,
+			PG65Names({ TEXT("GetDeaths"), TEXT("GetDeathCount"), TEXT("GetTotalDeaths"), TEXT("GetHUDCombatDeaths") }),
+			PG65Names({ TEXT("Deaths"), TEXT("DeathCount"), TEXT("TotalDeaths"), TEXT("MatchDeaths"), TEXT("HUDCombatDeaths"), TEXT("PGHUDCombatDeaths") }),
+			OutDeaths);
+	}
+
+	int32 PG65GetPlayerScore(APlayerState* PlayerState)
 	{
 		if (!PlayerState)
 		{
 			return 0;
 		}
 
-		int32 Team = PG56ReadIntProperty(PlayerState, { TEXT("TeamId"), TEXT("TeamID"), TEXT("TeamIndex"), TEXT("TeamNumber"), TEXT("Team") }, -1);
-		if (Team >= 0)
+		int32 ScoreValue = 0;
+		if (PG65ReadIntAny(
+			PlayerState,
+			PG65Names({ TEXT("GetMatchScore"), TEXT("GetCombatScore"), TEXT("GetHUDCombatScore") }),
+			PG65Names({ TEXT("MatchScore"), TEXT("CombatScore"), TEXT("HUDCombatScore"), TEXT("PGHUDCombatScore") }),
+			ScoreValue))
 		{
-			return Team;
-		}
-
-		// Fallback: stable split so the board still has two sides during prototype tests.
-		return static_cast<int32>(GetTypeHash(PlayerState->GetPlayerName()) % 2u);
-	}
-
-	int32 PG56GetKills(const APlayerState* PlayerState)
-	{
-		if (!PlayerState)
-		{
-			return 0;
-		}
-
-		float Value = 0.0f;
-		if (PG56ReadFloatProperty(PlayerState, { TEXT("Kills"), TEXT("KillCount"), TEXT("Eliminations"), TEXT("Score") }, Value))
-		{
-			return FMath::RoundToInt(Value);
+			return ScoreValue;
 		}
 
 		return FMath::RoundToInt(PlayerState->GetScore());
 	}
 
-	int32 PG56GetDeaths(const APlayerState* PlayerState)
+	int32 PG65GetPlayerTeam(APlayerState* PlayerState)
 	{
-		return PG56ReadIntProperty(PlayerState, { TEXT("Deaths"), TEXT("DeathCount"), TEXT("TimesDied") }, 0);
+		if (!PlayerState)
+		{
+			return 0;
+		}
+
+		int32 TeamValue = 0;
+		if (PG65ReadIntAny(
+			PlayerState,
+			PG65Names({ TEXT("GetPlayerTeam"), TEXT("GetTeam"), TEXT("GetTeamId"), TEXT("GetTeamID") }),
+			PG65Names({ TEXT("PlayerTeam"), TEXT("Team"), TEXT("TeamId"), TEXT("TeamID") }),
+			TeamValue))
+		{
+			// Normalize common enum layout: Neutral=0, TeamOne=1, TeamTwo=2.
+			if (TeamValue == 2)
+			{
+				return 1;
+			}
+
+			return TeamValue % 2;
+		}
+
+		return static_cast<int32>(GetTypeHash(PlayerState->GetPlayerName()) % 2u);
 	}
 
-	void PG56CollectScoreboardRows(const UWorld* World, const APlayerState* LocalPlayerState, TArray<FPG56ScoreboardRow>& OutRows, int32& OutTeam0Score, int32& OutTeam1Score)
+	bool PG65ReadStringArrayFromGameState(UObject* Object, const TArray<FName>& Names, TArray<FString>& OutLines)
 	{
-		OutRows.Reset();
-		OutTeam0Score = 0;
-		OutTeam1Score = 0;
+		OutLines.Reset();
 
+		if (!Object)
+		{
+			return false;
+		}
+
+		for (const FName& Name : Names)
+		{
+			FArrayProperty* ArrayProperty = FindFProperty<FArrayProperty>(Object->GetClass(), Name);
+			if (!ArrayProperty)
+			{
+				continue;
+			}
+
+			const void* ArrayPtr = ArrayProperty->ContainerPtrToValuePtr<void>(Object);
+			FScriptArrayHelper Helper(ArrayProperty, ArrayPtr);
+
+			for (int32 Index = 0; Index < Helper.Num(); ++Index)
+			{
+				const void* ElementPtr = Helper.GetRawPtr(Index);
+				FString Line;
+
+				if (PG65ReadStringPropertyValue(ArrayProperty->Inner, ElementPtr, Line))
+				{
+					OutLines.Add(Line);
+					continue;
+				}
+
+				if (const FStructProperty* StructInner = CastField<FStructProperty>(ArrayProperty->Inner))
+				{
+					for (const FName& FieldName : PG65Names({ TEXT("Message"), TEXT("Text"), TEXT("Line"), TEXT("Description") }))
+					{
+						const FProperty* Field = StructInner->Struct ? StructInner->Struct->FindPropertyByName(FieldName) : nullptr;
+						if (Field && PG65ReadStringPropertyValue(Field, Field->ContainerPtrToValuePtr<void>(ElementPtr), Line))
+						{
+							OutLines.Add(Line);
+							break;
+						}
+					}
+				}
+			}
+
+			if (OutLines.Num() > 0)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	FString PG65CleanWeaponName(const FString& RawName)
+	{
+		FString Name = RawName;
+		Name.RemoveFromStart(TEXT("DA_"));
+		Name.RemoveFromStart(TEXT("BP_"));
+		Name.RemoveFromEnd(TEXT("_C"));
+		Name = Name.Replace(TEXT("_"), TEXT(" "));
+		return Name.IsEmpty() ? FString(TEXT("GW WEAPON")) : Name;
+	}
+
+	FString PG65ReadWeaponName(UObject* Pawn, int32 WeaponSlot)
+	{
+		FString WeaponName;
+		if (PG65ReadStringAny(
+			Pawn,
+			PG65Names({ TEXT("GetHUDWeaponName"), TEXT("GetCurrentWeaponName"), TEXT("GetEquippedWeaponName") }),
+			PG65Names({ TEXT("CurrentWeaponName"), TEXT("EquippedWeaponName"), TEXT("WeaponName") }),
+			WeaponName))
+		{
+			return PG65CleanWeaponName(WeaponName);
+		}
+
+		if (PG65ReadStructFieldString(
+			Pawn,
+			PG65Names({ TEXT("CurrentWeaponConfig"), TEXT("EquippedWeaponConfig"), TEXT("CurrentWeapon"), TEXT("RuntimeWeaponConfig") }),
+			PG65Names({ TEXT("DisplayName"), TEXT("WeaponName"), TEXT("Name"), TEXT("WeaponId"), TEXT("WeaponID") }),
+			WeaponName))
+		{
+			return PG65CleanWeaponName(WeaponName);
+		}
+
+		const FName AssetPropertyName = WeaponSlot <= 1 ? TEXT("PrimaryCODWeaponDataAsset") : TEXT("SecondaryCODWeaponDataAsset");
+		if (FObjectPropertyBase* ObjectProperty = Pawn ? FindFProperty<FObjectPropertyBase>(Pawn->GetClass(), AssetPropertyName) : nullptr)
+		{
+			if (UObject* Asset = ObjectProperty->GetObjectPropertyValue_InContainer(Pawn))
+			{
+				if (PG65ReadStringProperty(Asset, PG65Names({ TEXT("WeaponName"), TEXT("DisplayName"), TEXT("Name") }), WeaponName))
+				{
+					return PG65CleanWeaponName(WeaponName);
+				}
+
+				return PG65CleanWeaponName(Asset->GetName());
+			}
+		}
+
+		return WeaponSlot <= 1 ? FString(TEXT("GW AR Test")) : FString(TEXT("GW Pistol Test"));
+	}
+
+	FString PG65ReadFireMode(UObject* Pawn)
+	{
+		FString ModeString;
+		if (PG65ReadStringProperty(Pawn, PG65Names({ TEXT("CurrentFireMode"), TEXT("FireMode"), TEXT("DefaultFireMode") }), ModeString))
+		{
+			const FString Upper = ModeString.ToUpper();
+			if (Upper.Contains(TEXT("BURST")))
+			{
+				return TEXT("BURST");
+			}
+			if (Upper.Contains(TEXT("SEMI")) || Upper.Contains(TEXT("SINGLE")))
+			{
+				return TEXT("SEMI");
+			}
+			if (Upper.Contains(TEXT("AUTO")))
+			{
+				return TEXT("AUTO");
+			}
+		}
+
+		double ModeNumeric = 0.0;
+		if (PG65ReadStructFieldNumeric(
+			Pawn,
+			PG65Names({ TEXT("CurrentWeaponConfig"), TEXT("EquippedWeaponConfig"), TEXT("CurrentWeapon"), TEXT("RuntimeWeaponConfig") }),
+			PG65Names({ TEXT("DefaultFireMode"), TEXT("FireMode") }),
+			ModeNumeric))
+		{
+			if (FMath::RoundToInt(ModeNumeric) == 2)
+			{
+				return TEXT("BURST");
+			}
+			if (FMath::RoundToInt(ModeNumeric) == 0)
+			{
+				return TEXT("SEMI");
+			}
+			return TEXT("AUTO");
+		}
+
+		int32 ModeInt = 1;
+		if (PG65ReadIntProperty(Pawn, PG65Names({ TEXT("CurrentFireMode"), TEXT("FireMode") }), ModeInt))
+		{
+			if (ModeInt == 2)
+			{
+				return TEXT("BURST");
+			}
+			if (ModeInt == 0)
+			{
+				return TEXT("SEMI");
+			}
+			return TEXT("AUTO");
+		}
+
+		bool bAuto = true;
+		if (PG65ReadBoolProperty(Pawn, PG65Names({ TEXT("bSupportsAuto"), TEXT("bIsAutomatic"), TEXT("bCurrentWeaponAutomatic") }), bAuto))
+		{
+			return bAuto ? TEXT("AUTO") : TEXT("SEMI");
+		}
+
+		return TEXT("AUTO");
+	}
+
+	float PG65GetMatchTimeRemaining(UObject* GameState, const UWorld* World)
+	{
+		float TimeRemaining = 0.0f;
+		if (PG65ReadFloatAny(
+			GameState,
+			PG65Names({ TEXT("GetMatchTimeRemaining"), TEXT("GetTimeRemaining") }),
+			PG65Names({ TEXT("MatchTimeRemaining"), TEXT("TimeRemaining"), TEXT("RemainingTime") }),
+			TimeRemaining))
+		{
+			return FMath::Max(0.0f, TimeRemaining);
+		}
+
+		float MatchLength = 600.0f;
+		PG65ReadFloatProperty(GameState, PG65Names({ TEXT("MatchLengthSeconds"), TEXT("MatchDuration"), TEXT("MatchTimeSeconds") }), MatchLength);
+
+		float StartTime = 0.0f;
+		if (PG65ReadFloatProperty(GameState, PG65Names({ TEXT("MatchStartTime"), TEXT("RoundStartTime") }), StartTime) && World)
+		{
+			return FMath::Max(0.0f, MatchLength - (World->GetTimeSeconds() - StartTime));
+		}
+
+		return World ? FMath::Max(0.0f, MatchLength - World->GetTimeSeconds()) : MatchLength;
+	}
+
+	FString PG65FormatTime(float Seconds)
+	{
+		const int32 Total = FMath::Max(0, FMath::RoundToInt(Seconds));
+		return FString::Printf(TEXT("%02d:%02d"), Total / 60, Total % 60);
+	}
+
+	void PG65ReadTeamScores(UObject* GameState, const UWorld* World, int32& OutTeam0, int32& OutTeam1)
+	{
+		OutTeam0 = 0;
+		OutTeam1 = 0;
+
+		if (GameState)
+		{
+			bool bGot0 = PG65ReadIntAny(
+				GameState,
+				PG65Names({ TEXT("GetTeamOneScore"), TEXT("GetTeam0Score"), TEXT("GetBlueScore") }),
+				PG65Names({ TEXT("TeamOneScore"), TEXT("Team0Score"), TEXT("Team0Kills"), TEXT("BlueScore"), TEXT("TeamAScore") }),
+				OutTeam0);
+
+			bool bGot1 = PG65ReadIntAny(
+				GameState,
+				PG65Names({ TEXT("GetTeamTwoScore"), TEXT("GetTeam1Score"), TEXT("GetRedScore") }),
+				PG65Names({ TEXT("TeamTwoScore"), TEXT("Team1Score"), TEXT("Team1Kills"), TEXT("RedScore"), TEXT("TeamBScore") }),
+				OutTeam1);
+
+			if (bGot0 && bGot1)
+			{
+				return;
+			}
+		}
+
+		if (const AGameStateBase* BaseGameState = World ? World->GetGameState() : nullptr)
+		{
+			for (APlayerState* PlayerState : BaseGameState->PlayerArray)
+			{
+				if (!PlayerState)
+				{
+					continue;
+				}
+
+				int32 Kills = 0;
+				if (!PG65ReadExplicitKills(PlayerState, Kills))
+				{
+					const int32 Score = FMath::RoundToInt(PlayerState->GetScore());
+					Kills = Score >= 100 ? FMath::FloorToInt(Score / 100.0f) : Score;
+				}
+
+				if (PG65GetPlayerTeam(PlayerState) == 0)
+				{
+					OutTeam0 += Kills;
+				}
+				else
+				{
+					OutTeam1 += Kills;
+				}
+			}
+		}
+	}
+
+	int32 PG65GetScoreLimit(UObject* GameState)
+	{
+		int32 Limit = 75;
+		PG65ReadIntAny(
+			GameState,
+			PG65Names({ TEXT("GetVictoryTargetScore"), TEXT("GetScoreLimit"), TEXT("GetKillLimit") }),
+			PG65Names({ TEXT("VictoryTargetScore"), TEXT("TeamScoreLimit"), TEXT("ScoreLimit"), TEXT("KillLimit"), TEXT("TargetScore"), TEXT("TDMScoreLimit") }),
+			Limit);
+		return FMath::Max(1, Limit);
+	}
+
+	void PG65CollectSnapshot(APlayerController* PC, FPG65HudSnapshot& Out)
+	{
+		APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+		UObject* PawnObject = Pawn;
+		APlayerState* PlayerState = PC ? PC->PlayerState : nullptr;
+
+		PG65ReadFloatAny(
+			PawnObject,
+			PG65Names({ TEXT("GetCurrentHealth"), TEXT("GetHealth"), TEXT("GetHUDHealth") }),
+			PG65Names({ TEXT("CurrentHealth"), TEXT("Health"), TEXT("PlayerHealth") }),
+			Out.Health);
+
+		PG65ReadFloatAny(
+			PawnObject,
+			PG65Names({ TEXT("GetMaxHealth"), TEXT("GetHUDMaxHealth") }),
+			PG65Names({ TEXT("MaxHealth"), TEXT("MaximumHealth"), TEXT("PlayerMaxHealth") }),
+			Out.MaxHealth);
+
+		Out.MaxHealth = FMath::Max(1.0f, Out.MaxHealth);
+		Out.Health = FMath::Clamp(Out.Health, 0.0f, Out.MaxHealth);
+
+		PG65ReadFloatAny(
+			PawnObject,
+			PG65Names({ TEXT("GetArmor"), TEXT("GetCurrentArmor"), TEXT("GetHUDArmor") }),
+			PG65Names({ TEXT("Armor"), TEXT("CurrentArmor"), TEXT("PlayerArmor") }),
+			Out.Armor);
+
+		PG65ReadFloatAny(
+			PawnObject,
+			PG65Names({ TEXT("GetMaxArmor"), TEXT("GetHUDMaxArmor") }),
+			PG65Names({ TEXT("MaxArmor"), TEXT("MaximumArmor"), TEXT("PlayerMaxArmor") }),
+			Out.MaxArmor);
+
+		Out.MaxArmor = FMath::Max(1.0f, Out.MaxArmor);
+		Out.Armor = FMath::Clamp(Out.Armor, 0.0f, Out.MaxArmor);
+
+		PG65ReadIntAny(
+			PawnObject,
+			PG65Names({ TEXT("GetHUDCurrentAmmo"), TEXT("GetCurrentAmmo"), TEXT("GetCurrentAmmoInMagazine"), TEXT("GetAmmoInMagazine") }),
+			PG65Names({ TEXT("CurrentAmmo"), TEXT("CurrentAmmoInMagazine"), TEXT("AmmoInMagazine"), TEXT("CurrentWeaponAmmo"), TEXT("MagazineAmmo") }),
+			Out.Ammo);
+
+		PG65ReadIntAny(
+			PawnObject,
+			PG65Names({ TEXT("GetHUDReserveAmmo"), TEXT("GetReserveAmmo"), TEXT("GetCurrentReserveAmmo") }),
+			PG65Names({ TEXT("ReserveAmmo"), TEXT("CurrentReserveAmmo"), TEXT("CurrentWeaponReserveAmmo"), TEXT("StoredAmmo") }),
+			Out.ReserveAmmo);
+
+		int32 ZeroBasedSlot = 0;
+		if (PG65ReadIntAny(
+			PawnObject,
+			PG65Names({ TEXT("GetHUDWeaponSlotIndex"), TEXT("GetCurrentWeaponSlotIndex"), TEXT("GetCurrentWeaponIndex") }),
+			PG65Names({ TEXT("CurrentWeaponSlotIndex"), TEXT("CurrentWeaponIndex"), TEXT("EquippedWeaponIndex") }),
+			ZeroBasedSlot))
+		{
+			Out.WeaponSlot = ZeroBasedSlot + 1;
+		}
+
+		Out.WeaponName = PG65ReadWeaponName(PawnObject, Out.WeaponSlot);
+		Out.FireMode = PG65ReadFireMode(PawnObject);
+
+		if (!PG65ReadExplicitKills(PawnObject, Out.Kills))
+		{
+			PG65ReadExplicitKills(PlayerState, Out.Kills);
+		}
+
+		if (!PG65ReadExplicitDeaths(PawnObject, Out.Deaths))
+		{
+			PG65ReadExplicitDeaths(PlayerState, Out.Deaths);
+		}
+
+		if (!PG65ReadIntAny(
+			PawnObject,
+			PG65Names({ TEXT("GetHUDCombatScore"), TEXT("GetCombatScore"), TEXT("GetMatchScore") }),
+			PG65Names({ TEXT("HUDCombatScore"), TEXT("PGHUDCombatScore"), TEXT("CombatScore"), TEXT("MatchScore") }),
+			Out.Score))
+		{
+			Out.Score = PG65GetPlayerScore(PlayerState);
+		}
+
+		PG65ReadIntAny(
+			PawnObject,
+			PG65Names({ TEXT("GetHUDCombatStreak"), TEXT("GetCurrentKillStreak"), TEXT("GetKillStreak") }),
+			PG65Names({ TEXT("HUDCombatStreak"), TEXT("PGHUDCombatStreak"), TEXT("CurrentStreak"), TEXT("CurrentKillStreak"), TEXT("KillStreak") }),
+			Out.Streak);
+
+		Out.TeamId = PG65GetPlayerTeam(PlayerState);
+
+		PG65ReadBoolAny(
+			PawnObject,
+			PG65Names({ TEXT("IsADS"), TEXT("IsAiming"), TEXT("IsAimDownSights"), TEXT("GetIsADS") }),
+			PG65Names({ TEXT("bIsADS"), TEXT("bIsAiming"), TEXT("bAimDownSights"), TEXT("bWantsToADS"), TEXT("bIsAimDownSights") }),
+			Out.bADS);
+
+		PG65ReadBoolAny(
+			PawnObject,
+			PG65Names({ TEXT("IsDead"), TEXT("GetIsDead") }),
+			PG65Names({ TEXT("bIsDead"), TEXT("bDead") }),
+			Out.bDead);
+
+		PG65ReadFloatAny(
+			PawnObject,
+			PG65Names({ TEXT("GetHUDHitMarkerAlpha"), TEXT("GetHitMarkerAlpha") }),
+			PG65Names({ TEXT("HUDHitMarkerAlpha"), TEXT("HitMarkerAlpha") }),
+			Out.HitMarkerAlpha);
+
+		PG65ReadBoolAny(
+			PawnObject,
+			PG65Names({ TEXT("IsHUDHitMarkerKill"), TEXT("WasLastHitKill") }),
+			PG65Names({ TEXT("bLastHitMarkerKill"), TEXT("bHUDHitMarkerKill"), TEXT("bHitMarkerKill") }),
+			Out.bHitMarkerKill);
+
+		PG65ReadBoolAny(
+			PawnObject,
+			PG65Names({ TEXT("IsHUDHitMarkerHeadshot"), TEXT("WasLastHitHeadshot") }),
+			PG65Names({ TEXT("bLastHitMarkerHeadshot"), TEXT("bHUDHitMarkerHeadshot"), TEXT("bHitMarkerHeadshot") }),
+			Out.bHitMarkerHeadshot);
+	}
+
+	void PG65PushSyntheticFeed(const UWorld* World, const FString& Text)
+	{
+		if (!World || Text.IsEmpty())
+		{
+			return;
+		}
+
+		FPG65FeedLine Line;
+		Line.Text = Text;
+		Line.TimeSeconds = World->GetTimeSeconds();
+		GPG65SyntheticKillfeed.Insert(Line, 0);
+
+		while (GPG65SyntheticKillfeed.Num() > 6)
+		{
+			GPG65SyntheticKillfeed.RemoveAt(GPG65SyntheticKillfeed.Num() - 1);
+		}
+	}
+
+	void PG65UpdateSyntheticKillfeed(const UWorld* World)
+	{
 		if (!World)
 		{
 			return;
@@ -137,20 +1044,6 @@ namespace
 		if (!GameState)
 		{
 			return;
-		}
-
-		bool bFoundExplicitScores = false;
-		float ScoreA = 0.0f;
-		float ScoreB = 0.0f;
-
-		const bool bHasA = PG56ReadFloatProperty(GameState, { TEXT("TeamAScore"), TEXT("Team0Score"), TEXT("TeamOneScore"), TEXT("AlliesScore"), TEXT("BlueScore") }, ScoreA);
-		const bool bHasB = PG56ReadFloatProperty(GameState, { TEXT("TeamBScore"), TEXT("Team1Score"), TEXT("TeamTwoScore"), TEXT("AxisScore"), TEXT("RedScore") }, ScoreB);
-
-		if (bHasA && bHasB)
-		{
-			OutTeam0Score = FMath::RoundToInt(ScoreA);
-			OutTeam1Score = FMath::RoundToInt(ScoreB);
-			bFoundExplicitScores = true;
 		}
 
 		for (APlayerState* PlayerState : GameState->PlayerArray)
@@ -160,649 +1053,577 @@ namespace
 				continue;
 			}
 
-			FPG56ScoreboardRow Row;
-			Row.Name = PlayerState->GetPlayerName();
-			if (Row.Name.IsEmpty())
+			int32 Kills = 0;
+			int32 Deaths = 0;
+			const bool bHasKills = PG65ReadExplicitKills(PlayerState, Kills);
+			const bool bHasDeaths = PG65ReadExplicitDeaths(PlayerState, Deaths);
+
+			if (!bHasKills && !bHasDeaths)
 			{
-				Row.Name = TEXT("Player");
+				continue;
 			}
 
-			Row.Team = PG56GetTeamId(PlayerState);
-			Row.Score = FMath::RoundToInt(PlayerState->GetScore());
-			Row.Kills = PG56GetKills(PlayerState);
-			Row.Deaths = PG56GetDeaths(PlayerState);
-			Row.bIsLocal = (PlayerState == LocalPlayerState);
-			OutRows.Add(Row);
+			const FString Key = PlayerState->GetPlayerName().IsEmpty()
+				? FString::Printf(TEXT("Player_%p"), PlayerState)
+				: PlayerState->GetPlayerName();
 
-			if (!bFoundExplicitScores)
+			FPG65PlayerTrack& Track = GPG65PlayerTracks.FindOrAdd(Key);
+			if (!Track.bHasBaseline)
 			{
-				if ((Row.Team % 2) == 0)
-				{
-					OutTeam0Score += Row.Score;
-				}
-				else
-				{
-					OutTeam1Score += Row.Score;
-				}
+				Track.bHasBaseline = true;
+				Track.Kills = Kills;
+				Track.Deaths = Deaths;
+				continue;
 			}
+
+			if (bHasKills && Kills > Track.Kills)
+			{
+				PG65PushSyntheticFeed(World, FString::Printf(TEXT("%s ELIMINATION"), *PlayerState->GetPlayerName()));
+			}
+
+			if (bHasDeaths && Deaths > Track.Deaths)
+			{
+				PG65PushSyntheticFeed(World, FString::Printf(TEXT("%s DOWN"), *PlayerState->GetPlayerName()));
+			}
+
+			Track.Kills = Kills;
+			Track.Deaths = Deaths;
 		}
 
-		OutRows.Sort([](const FPG56ScoreboardRow& A, const FPG56ScoreboardRow& B)
+		const float Now = World->GetTimeSeconds();
+		for (int32 Index = GPG65SyntheticKillfeed.Num() - 1; Index >= 0; --Index)
 		{
-			if (A.Team != B.Team)
+			if (Now - GPG65SyntheticKillfeed[Index].TimeSeconds > 6.0f)
 			{
-				return A.Team < B.Team;
+				GPG65SyntheticKillfeed.RemoveAt(Index);
 			}
-
-			if (A.Score != B.Score)
-			{
-				return A.Score > B.Score;
-			}
-
-			return A.Name < B.Name;
-		});
+		}
 	}
 
-	void PG56UpdateKillfeedFromScores(const UWorld* World)
+	void PG65UpdateScorePopup(const UWorld* World, APlayerState* PlayerState, APawn* Pawn, const FPG65HudSnapshot& Snapshot)
 	{
 		if (!World)
 		{
 			return;
 		}
 
-		const AGameStateBase* GameState = World->GetGameState();
-		if (!GameState)
+		if (GPG65Popup.BaselinePlayerState.Get() != PlayerState || GPG65Popup.BaselinePawn.Get() != Pawn)
+		{
+			GPG65Popup = FPG65ScorePopup();
+			GPG65Popup.bHasBaseline = true;
+			GPG65Popup.BaselinePlayerState = PlayerState;
+			GPG65Popup.BaselinePawn = Pawn;
+			GPG65Popup.LastScore = Snapshot.Score;
+			GPG65Popup.LastKills = Snapshot.Kills;
+			return;
+		}
+
+		const float Now = World->GetTimeSeconds();
+
+		if (!GPG65Popup.bHasBaseline)
+		{
+			GPG65Popup.bHasBaseline = true;
+			GPG65Popup.LastScore = Snapshot.Score;
+			GPG65Popup.LastKills = Snapshot.Kills;
+			return;
+		}
+
+		const int32 ScoreDelta = Snapshot.Score - GPG65Popup.LastScore;
+		const int32 KillDelta = Snapshot.Kills - GPG65Popup.LastKills;
+
+		// Professional rule: popup only on elimination or big score event.
+		// This avoids the old bug where +10/hit or score replication spam created fake popups.
+		if (KillDelta > 0 || ScoreDelta >= 100)
+		{
+			int32 PopupScore = ScoreDelta >= 100 ? ScoreDelta : KillDelta * 100;
+			if (PopupScore <= 0)
+			{
+				PopupScore = 100;
+			}
+
+			if (Now - GPG65Popup.LastEventTime > 8.0f)
+			{
+				GPG65Popup.Streak = 0;
+			}
+
+			GPG65Popup.Streak += FMath::Max(1, KillDelta);
+			GPG65Popup.LastEventTime = Now;
+			GPG65Popup.StartTime = Now;
+			GPG65Popup.Text = FString::Printf(TEXT("+%d"), PopupScore);
+
+			if (GPG65Popup.Streak >= 2)
+			{
+				GPG65Popup.Text += FString::Printf(TEXT("   %d STREAK"), GPG65Popup.Streak);
+			}
+		}
+		else if (ScoreDelta < 0 || KillDelta < 0 || Snapshot.bDead)
+		{
+			GPG65Popup.Text.Empty();
+			GPG65Popup.Streak = 0;
+		}
+
+		GPG65Popup.LastScore = Snapshot.Score;
+		GPG65Popup.LastKills = Snapshot.Kills;
+
+		if (!GPG65Popup.Text.IsEmpty() && Now - GPG65Popup.StartTime > 1.45f)
+		{
+			GPG65Popup.Text.Empty();
+		}
+	}
+
+	void Package65DApplyRuntimeHudFixes(APlayerController* PC, UObject* GameState, const UWorld* World, FPG65HudSnapshot& Snapshot)
+	{
+		APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+
+		bool bUsedDirectCharacterValues = false;
+		if (APGCharacter* PGCharacter = Pawn ? Cast<APGCharacter>(Pawn) : nullptr)
+		{
+			Snapshot.Ammo = FMath::Max(0, static_cast<int32>(PGCharacter->GetHUDCurrentAmmo()));
+			bUsedDirectCharacterValues = true;
+			Snapshot.ReserveAmmo = FMath::Max(0, static_cast<int32>(PGCharacter->GetHUDReserveAmmo()));
+			bUsedDirectCharacterValues = true;
+			Snapshot.HitMarkerAlpha = static_cast<float>(PGCharacter->GetHUDHitMarkerAlpha());
+			bUsedDirectCharacterValues = true;
+			Snapshot.bHitMarkerKill = PGCharacter->IsHUDHitMarkerKill();
+			bUsedDirectCharacterValues = true;
+			Snapshot.bHitMarkerHeadshot = PGCharacter->IsHUDHitMarkerHeadshot();
+			bUsedDirectCharacterValues = true;
+		}
+
+		// Fallback: older GrayWar sources often keep ammo inside the active weapon struct.
+		if (Pawn && (Snapshot.Ammo <= 0 || Snapshot.ReserveAmmo <= 0))
+		{
+			double AmmoValue = 0.0;
+			if (Snapshot.Ammo <= 0 && PG65ReadStructFieldNumeric(
+				Pawn,
+				PG65Names({ TEXT("CurrentWeaponConfig"), TEXT("EquippedWeaponConfig"), TEXT("CurrentWeapon"), TEXT("RuntimeWeaponConfig"), TEXT("WeaponConfig") }),
+				PG65Names({ TEXT("CurrentAmmo"), TEXT("CurrentAmmoInMagazine"), TEXT("AmmoInMagazine"), TEXT("MagazineAmmo"), TEXT("Ammo"), TEXT("LoadedAmmo"), TEXT("ClipAmmo") }),
+				AmmoValue))
+			{
+				Snapshot.Ammo = FMath::Max(0, FMath::RoundToInt(AmmoValue));
+			}
+
+			double ReserveValue = 0.0;
+			if (Snapshot.ReserveAmmo <= 0 && PG65ReadStructFieldNumeric(
+				Pawn,
+				PG65Names({ TEXT("CurrentWeaponConfig"), TEXT("EquippedWeaponConfig"), TEXT("CurrentWeapon"), TEXT("RuntimeWeaponConfig"), TEXT("WeaponConfig") }),
+				PG65Names({ TEXT("ReserveAmmo"), TEXT("CurrentReserveAmmo"), TEXT("InitialReserveAmmo"), TEXT("StoredAmmo"), TEXT("AmmoReserve"), TEXT("Reserve"), TEXT("TotalAmmo") }),
+				ReserveValue))
+			{
+				Snapshot.ReserveAmmo = FMath::Max(0, FMath::RoundToInt(ReserveValue));
+			}
+		}
+
+		// ADS fallback by camera FOV. If the ADS bool is private/non-reflected, the camera still narrows.
+		if (Pawn)
+		{
+			if (const UCameraComponent* Camera = Pawn->FindComponentByClass<UCameraComponent>())
+			{
+				if (Camera->FieldOfView < 84.0f)
+				{
+					Snapshot.bADS = true;
+				}
+			}
+		}
+
+		if (bUsedDirectCharacterValues)
+		{
+			UE_LOG(LogTemp, Verbose, TEXT("Package65D direct APGCharacter HUD values applied."));
+		}
+	}
+
+	void Package65DUpdateYellowPopupFromKillfeed(const UWorld* World, UObject* GameState, APlayerState* LocalPlayerState)
+	{
+		static TWeakObjectPtr<APlayerState> TrackedPlayerState;
+		static bool bHasKillfeedBaseline = false;
+		static int32 LastLocalKillLineCount = 0;
+
+		if (TrackedPlayerState.Get() != LocalPlayerState)
+		{
+			TrackedPlayerState = LocalPlayerState;
+			bHasKillfeedBaseline = false;
+			LastLocalKillLineCount = 0;
+		}
+
+		if (!World || !GameState || !LocalPlayerState)
+		{
+			return;
+		}
+
+		TArray<FString> Lines;
+		if (!PG65ReadStringArrayFromGameState(
+			GameState,
+			PG65Names({ TEXT("KillFeedMessages"), TEXT("KillfeedMessages"), TEXT("RecentKillFeedMessages"), TEXT("KillFeed"), TEXT("Killfeed") }),
+			Lines))
+		{
+			return;
+		}
+
+		const FString LocalName = LocalPlayerState->GetPlayerName();
+		if (LocalName.IsEmpty())
+		{
+			return;
+		}
+
+		int32 LocalKillLineCount = 0;
+		for (const FString& Line : Lines)
+		{
+			const FString Lower = Line.ToLower();
+			const bool bLooksLikeKill =
+				Lower.Contains(TEXT(" eliminated ")) ||
+				Lower.Contains(TEXT(" killed ")) ||
+				Lower.Contains(TEXT(" elim ")) ||
+				Lower.Contains(TEXT(" matou ")) ||
+				Lower.Contains(TEXT(" eliminou "));
+
+			if (!bLooksLikeKill || !Line.Contains(LocalName))
+			{
+				continue;
+			}
+
+			const int32 LocalPos = Line.Find(LocalName, ESearchCase::IgnoreCase);
+			int32 ActionPos = Line.Find(TEXT(" eliminated "), ESearchCase::IgnoreCase);
+			if (ActionPos == INDEX_NONE) ActionPos = Line.Find(TEXT(" killed "), ESearchCase::IgnoreCase);
+			if (ActionPos == INDEX_NONE) ActionPos = Line.Find(TEXT(" matou "), ESearchCase::IgnoreCase);
+			if (ActionPos == INDEX_NONE) ActionPos = Line.Find(TEXT(" eliminou "), ESearchCase::IgnoreCase);
+
+			if (ActionPos == INDEX_NONE || LocalPos <= ActionPos)
+			{
+				LocalKillLineCount++;
+			}
+		}
+
+		if (!bHasKillfeedBaseline)
+		{
+			bHasKillfeedBaseline = true;
+			LastLocalKillLineCount = LocalKillLineCount;
+			return;
+		}
+
+		if (LocalKillLineCount > LastLocalKillLineCount)
+		{
+			GPG65Popup.StartTime = World->GetTimeSeconds();
+			GPG65Popup.LastEventTime = GPG65Popup.StartTime;
+			GPG65Popup.Text = TEXT("+100");
+			GPG65Popup.Streak = FMath::Max(1, GPG65Popup.Streak + 1);
+			if (GPG65Popup.Streak >= 2)
+			{
+				GPG65Popup.Text += FString::Printf(TEXT("   %d STREAK"), GPG65Popup.Streak);
+			}
+		}
+
+		LastLocalKillLineCount = LocalKillLineCount;
+	}
+	void Package65EUpdateGuaranteedYellowPopup(const UWorld* World, APlayerState* LocalPlayerState, APawn* Pawn, const FPG65HudSnapshot& Snapshot)
+	{
+		if (!World)
 		{
 			return;
 		}
 
 		const float Now = World->GetTimeSeconds();
 
-		for (APlayerState* PlayerState : GameState->PlayerArray)
+		if (GPG65EGuaranteedPopup.PlayerState.Get() != LocalPlayerState || GPG65EGuaranteedPopup.Pawn.Get() != Pawn)
 		{
-			if (!PlayerState)
-			{
-				continue;
-			}
-
-			const float CurrentScore = PlayerState->GetScore();
-
-			if (!GPG56KnownScores.Contains(PlayerState))
-			{
-				GPG56KnownScores.Add(PlayerState, CurrentScore);
-				continue;
-			}
-
-			float& PreviousScore = GPG56KnownScores.FindChecked(PlayerState);
-			if (CurrentScore > PreviousScore + 0.1f)
-			{
-				FString Name = PlayerState->GetPlayerName();
-				if (Name.IsEmpty())
-				{
-					Name = TEXT("Player");
-				}
-
-				FPG56KillfeedLine Line;
-				Line.Text = FString::Printf(TEXT("%s  +1"), *Name);
-				Line.TimeSeconds = Now;
-				GPG56Killfeed.Insert(Line, 0);
-
-				while (GPG56Killfeed.Num() > 5)
-				{
-					GPG56Killfeed.RemoveAt(GPG56Killfeed.Num() - 1);
-				}
-			}
-
-			PreviousScore = CurrentScore;
+			GPG65EGuaranteedPopup = FPG65EGuaranteedPopupState();
+			GPG65EGuaranteedPopup.PlayerState = LocalPlayerState;
+			GPG65EGuaranteedPopup.Pawn = Pawn;
+			GPG65EGuaranteedPopup.bHasBaseline = true;
+			GPG65EGuaranteedPopup.LastScore = Snapshot.Score;
+			GPG65EGuaranteedPopup.LastKills = Snapshot.Kills;
+			GPG65EGuaranteedPopup.bWasHitKill = Snapshot.bHitMarkerKill && Snapshot.HitMarkerAlpha > 0.05f;
+			return;
 		}
 
-		for (int32 Index = GPG56Killfeed.Num() - 1; Index >= 0; --Index)
+		if (!GPG65EGuaranteedPopup.bHasBaseline)
 		{
-			if (Now - GPG56Killfeed[Index].TimeSeconds > 6.0f)
+			GPG65EGuaranteedPopup.bHasBaseline = true;
+			GPG65EGuaranteedPopup.LastScore = Snapshot.Score;
+			GPG65EGuaranteedPopup.LastKills = Snapshot.Kills;
+			GPG65EGuaranteedPopup.bWasHitKill = Snapshot.bHitMarkerKill && Snapshot.HitMarkerAlpha > 0.05f;
+			return;
+		}
+
+		const int32 ScoreDelta = Snapshot.Score - GPG65EGuaranteedPopup.LastScore;
+		const int32 KillDelta = Snapshot.Kills - GPG65EGuaranteedPopup.LastKills;
+		const bool bHitKillNow = Snapshot.bHitMarkerKill && Snapshot.HitMarkerAlpha > 0.05f;
+
+		bool bShouldPopup = false;
+		int32 PopupScore = 100;
+
+		// Primary trigger: the values already visible in the HUD changed.
+		if (KillDelta > 0)
+		{
+			bShouldPopup = true;
+			PopupScore = FMath::Max(100, KillDelta * 100);
+		}
+		else if (ScoreDelta >= 100)
+		{
+			bShouldPopup = true;
+			PopupScore = 100;
+		}
+
+		// Fallback trigger: kill hitmarker event.
+		// Gated so it cannot spam every frame while the hitmarker fades.
+		if (!bShouldPopup && bHitKillNow && !GPG65EGuaranteedPopup.bWasHitKill && (Now - GPG65EGuaranteedPopup.LastTriggerTime) > 0.55f)
+		{
+			bShouldPopup = true;
+			PopupScore = 100;
+		}
+
+		if (bShouldPopup)
+		{
+			if (Now - GPG65EGuaranteedPopup.LastTriggerTime > 8.0f || Snapshot.bDead)
 			{
-				GPG56Killfeed.RemoveAt(Index);
+				GPG65EGuaranteedPopup.Streak = 0;
 			}
+
+			GPG65EGuaranteedPopup.Streak += FMath::Max(1, KillDelta);
+			GPG65EGuaranteedPopup.StartTime = Now;
+			GPG65EGuaranteedPopup.LastTriggerTime = Now;
+			GPG65EGuaranteedPopup.Text = FString::Printf(TEXT("+%d"), PopupScore);
+
+			if (GPG65EGuaranteedPopup.Streak >= 2)
+			{
+				GPG65EGuaranteedPopup.Text += FString::Printf(TEXT("   %d STREAK"), GPG65EGuaranteedPopup.Streak);
+			}
+
+			// Prevent duplicate old popup layer if the previous detector starts working too.
+			GPG65Popup.Text.Empty();
+
+			UE_LOG(LogTemp, Verbose, TEXT("Package65E yellow popup fired. ScoreDelta=%d KillDelta=%d HitKill=%s"),
+				ScoreDelta,
+				KillDelta,
+				bHitKillNow ? TEXT("YES") : TEXT("NO"));
+		}
+		else if (ScoreDelta < 0 || KillDelta < 0 || Snapshot.bDead)
+		{
+			GPG65EGuaranteedPopup.Text.Empty();
+			GPG65EGuaranteedPopup.Streak = 0;
+		}
+
+		GPG65EGuaranteedPopup.LastScore = Snapshot.Score;
+		GPG65EGuaranteedPopup.LastKills = Snapshot.Kills;
+		GPG65EGuaranteedPopup.bWasHitKill = bHitKillNow;
+
+		if (!GPG65EGuaranteedPopup.Text.IsEmpty() && (Now - GPG65EGuaranteedPopup.StartTime) > 1.45f)
+		{
+			GPG65EGuaranteedPopup.Text.Empty();
+		}
+	}
+	void PG65DrawText(AHUD* HUD, UFont* Font, const FString& Text, float X, float Y, float Scale, const FLinearColor& Color, bool bCenter = false, bool bRight = false)
+	{
+		if (!HUD || Text.IsEmpty())
+		{
+			return;
+		}
+
+		float W = 0.0f;
+		float H = 0.0f;
+		HUD->GetTextSize(Text, W, H, Font, Scale);
+
+		if (bCenter)
+		{
+			X -= W * 0.5f;
+		}
+		else if (bRight)
+		{
+			X -= W;
+		}
+
+		const FColor ShadowColor(0, 0, 0, FMath::RoundToInt(Color.A * 220.0f));
+		const FColor TextColor = Color.ToFColor(true);
+
+		HUD->DrawText(Text, ShadowColor, X + 1.5f, Y + 1.5f, Font, Scale, false);
+		HUD->DrawText(Text, TextColor, X, Y, Font, Scale, false);
+	}
+
+	void PG65DrawPanel(AHUD* HUD, float X, float Y, float W, float H, float Alpha = 0.42f)
+	{
+		if (!HUD)
+		{
+			return;
+		}
+
+		HUD->DrawRect(FLinearColor(0.015f, 0.018f, 0.022f, Alpha), X, Y, W, H);
+		HUD->DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.045f), X, Y, W, 1.0f);
+		HUD->DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.035f), X, Y + H - 1.0f, W, 1.0f);
+	}
+
+	void PG65DrawBar(AHUD* HUD, float X, float Y, float W, float H, float Percent, const FLinearColor& FillColor)
+	{
+		if (!HUD)
+		{
+			return;
+		}
+
+		const float P = FMath::Clamp(Percent, 0.0f, 1.0f);
+		HUD->DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), X, Y, W, H);
+		HUD->DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.10f), X, Y, W, 1.0f);
+		HUD->DrawRect(FillColor, X + 2.0f, Y + 2.0f, FMath::Max(0.0f, (W - 4.0f) * P), H - 4.0f);
+	}
+
+	void PG65DrawCrosshair(AHUD* HUD, float CX, float CY, bool bADS)
+	{
+		if (!HUD || bADS)
+		{
+			return;
+		}
+
+		const FLinearColor C(0.92f, 0.96f, 1.0f, 0.88f);
+		const float Gap = 7.0f;
+		const float Len = 9.0f;
+		const float Thick = 1.5f;
+
+		HUD->DrawLine(CX - Gap - Len, CY, CX - Gap, CY, C, Thick);
+		HUD->DrawLine(CX + Gap, CY, CX + Gap + Len, CY, C, Thick);
+		HUD->DrawLine(CX, CY - Gap - Len, CX, CY - Gap, C, Thick);
+		HUD->DrawLine(CX, CY + Gap, CX, CY + Gap + Len, C, Thick);
+	}
+
+	void PG65DrawHitMarker(AHUD* HUD, float CX, float CY, const FPG65HudSnapshot& Snapshot)
+	{
+		if (!HUD || Snapshot.HitMarkerAlpha <= 0.01f)
+		{
+			return;
+		}
+
+		const float Alpha = FMath::Clamp(Snapshot.HitMarkerAlpha, 0.0f, 1.0f);
+		const float Gap = Snapshot.bHitMarkerKill ? 8.0f : 6.0f;
+		const float Len = Snapshot.bHitMarkerKill ? 16.0f : 12.0f;
+		const float Thick = Snapshot.bHitMarkerKill ? 2.35f : 1.75f;
+		const FLinearColor Color = Snapshot.bHitMarkerHeadshot
+			? FLinearColor(1.0f, 0.86f, 0.32f, Alpha)
+			: FLinearColor(1.0f, 1.0f, 1.0f, Alpha);
+
+		HUD->DrawLine(CX - Gap - Len, CY - Gap - Len, CX - Gap, CY - Gap, Color, Thick);
+		HUD->DrawLine(CX + Gap, CY - Gap, CX + Gap + Len, CY - Gap - Len, Color, Thick);
+		HUD->DrawLine(CX - Gap - Len, CY + Gap + Len, CX - Gap, CY + Gap, Color, Thick);
+		HUD->DrawLine(CX + Gap, CY + Gap, CX + Gap + Len, CY + Gap + Len, Color, Thick);
+	}
+
+	void PG65DrawScoreboard(AHUD* HUD, UFont* Font, APlayerController* PC, const UWorld* World, int32 Team0, int32 Team1, float CanvasW, float CanvasH)
+	{
+		if (!HUD || !PC || !World || !PC->IsInputKeyDown(EKeys::Tab))
+		{
+			return;
+		}
+
+		const float W = FMath::Min(860.0f, CanvasW - 140.0f);
+		const float H = FMath::Min(560.0f, CanvasH - 150.0f);
+		const float X = (CanvasW - W) * 0.5f;
+		const float Y = 86.0f;
+
+		PG65DrawPanel(HUD, X, Y, W, H, 0.78f);
+		HUD->DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.08f), X, Y, W, 42.0f);
+
+		PG65DrawText(HUD, Font, TEXT("TEAM DEATHMATCH"), X + 24.0f, Y + 12.0f, 1.05f, FLinearColor::White);
+		PG65DrawText(HUD, Font, FString::Printf(TEXT("TEAM 1  %02d     TEAM 2  %02d"), Team0, Team1), X + W - 24.0f, Y + 12.0f, 1.05f, FLinearColor::White, false, true);
+
+		const float HeaderY = Y + 62.0f;
+		PG65DrawText(HUD, Font, TEXT("PLAYER"), X + 28.0f, HeaderY, 0.80f, FLinearColor(0.72f, 0.78f, 0.84f, 1.0f));
+		PG65DrawText(HUD, Font, TEXT("TEAM"), X + W - 325.0f, HeaderY, 0.80f, FLinearColor(0.72f, 0.78f, 0.84f, 1.0f));
+		PG65DrawText(HUD, Font, TEXT("K"), X + W - 205.0f, HeaderY, 0.80f, FLinearColor(0.72f, 0.78f, 0.84f, 1.0f));
+		PG65DrawText(HUD, Font, TEXT("D"), X + W - 145.0f, HeaderY, 0.80f, FLinearColor(0.72f, 0.78f, 0.84f, 1.0f));
+		PG65DrawText(HUD, Font, TEXT("SCORE"), X + W - 36.0f, HeaderY, 0.80f, FLinearColor(0.72f, 0.78f, 0.84f, 1.0f), false, true);
+
+		float RowY = HeaderY + 28.0f;
+		const AGameStateBase* GameState = World->GetGameState();
+		if (!GameState)
+		{
+			return;
+		}
+
+		for (APlayerState* RowPS : GameState->PlayerArray)
+		{
+			if (!RowPS)
+			{
+				continue;
+			}
+
+			const bool bLocal = RowPS == PC->PlayerState;
+			const FLinearColor RowColor = bLocal ? FLinearColor(1.0f, 1.0f, 1.0f, 1.0f) : FLinearColor(0.78f, 0.82f, 0.86f, 0.95f);
+
+			if (bLocal)
+			{
+				HUD->DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.065f), X + 18.0f, RowY - 3.0f, W - 36.0f, 24.0f);
+			}
+
+			int32 Kills = 0;
+			int32 Deaths = 0;
+			PG65ReadExplicitKills(RowPS, Kills);
+			PG65ReadExplicitDeaths(RowPS, Deaths);
+			const int32 Score = PG65GetPlayerScore(RowPS);
+			const int32 Team = PG65GetPlayerTeam(RowPS);
+
+			PG65DrawText(HUD, Font, bLocal ? FString::Printf(TEXT("> %s"), *RowPS->GetPlayerName()) : RowPS->GetPlayerName(), X + 28.0f, RowY, 0.86f, RowColor);
+			PG65DrawText(HUD, Font, Team == 0 ? TEXT("TEAM 1") : TEXT("TEAM 2"), X + W - 325.0f, RowY, 0.86f, RowColor);
+			PG65DrawText(HUD, Font, FString::FromInt(Kills), X + W - 205.0f, RowY, 0.86f, RowColor);
+			PG65DrawText(HUD, Font, FString::FromInt(Deaths), X + W - 145.0f, RowY, 0.86f, RowColor);
+			PG65DrawText(HUD, Font, FString::FromInt(Score), X + W - 36.0f, RowY, 0.86f, RowColor, false, true);
+
+			RowY += 27.0f;
+			if (RowY > Y + H - 32.0f)
+			{
+				break;
+			}
+		}
+	}
+
+	void PG65DrawKillfeed(AHUD* HUD, UFont* Font, UObject* GameState, const UWorld* World, float CanvasW)
+	{
+		if (!HUD || !World)
+		{
+			return;
+		}
+
+		TArray<FString> Lines;
+		const bool bHasRealKillfeed = PG65ReadStringArrayFromGameState(
+			GameState,
+			PG65Names({ TEXT("KillFeedMessages"), TEXT("KillfeedMessages"), TEXT("RecentKillFeedMessages"), TEXT("KillFeed"), TEXT("Killfeed") }),
+			Lines);
+
+		if (!bHasRealKillfeed)
+		{
+			PG65UpdateSyntheticKillfeed(World);
+			for (const FPG65FeedLine& Line : GPG65SyntheticKillfeed)
+			{
+				Lines.Add(Line.Text);
+			}
+		}
+
+		const int32 MaxLines = 5;
+		const int32 Start = FMath::Max(0, Lines.Num() - MaxLines);
+
+		float Y = 96.0f;
+		for (int32 Index = Lines.Num() - 1; Index >= Start; --Index)
+		{
+			if (!Lines.IsValidIndex(Index) || Lines[Index].IsEmpty())
+			{
+				continue;
+			}
+
+			PG65DrawText(HUD, Font, Lines[Index], CanvasW - 34.0f, Y, 0.82f, FLinearColor(0.88f, 0.92f, 0.98f, 0.92f), false, true);
+			Y += 23.0f;
 		}
 	}
 }
 
-namespace
-{
-	UObject* PG54BGetObjectAssetProperty(const UObject* Owner, std::initializer_list<const TCHAR*> PropertyNames)
-	{
-		if (!Owner)
-		{
-			return nullptr;
-		}
-
-		for (const TCHAR* Name : PropertyNames)
-		{
-			if (!Name)
-			{
-				continue;
-			}
-
-			FProperty* Property = FindFProperty<FProperty>(Owner->GetClass(), FName(Name));
-			if (!Property)
-			{
-				continue;
-			}
-
-			if (FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(Property))
-			{
-				return ObjectProperty->GetObjectPropertyValue_InContainer(Owner);
-			}
-
-			if (FSoftObjectProperty* SoftObjectProperty = CastField<FSoftObjectProperty>(Property))
-			{
-				const FSoftObjectPtr SoftObject = SoftObjectProperty->GetPropertyValue_InContainer(Owner);
-				return SoftObject.LoadSynchronous();
-			}
-		}
-
-		return nullptr;
-	}
-
-	FString PG54BReadStringFromObject(const UObject* Object, std::initializer_list<const TCHAR*> PropertyNames, const FString& DefaultValue)
-	{
-		if (!Object)
-		{
-			return DefaultValue;
-		}
-
-		for (const TCHAR* Name : PropertyNames)
-		{
-			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
-			if (!Property)
-			{
-				continue;
-			}
-
-			if (FStrProperty* StringProperty = CastField<FStrProperty>(Property))
-			{
-				const FString Value = StringProperty->GetPropertyValue_InContainer(Object);
-				if (!Value.IsEmpty())
-				{
-					return Value;
-				}
-			}
-
-			if (FNameProperty* NameProperty = CastField<FNameProperty>(Property))
-			{
-				const FString Value = NameProperty->GetPropertyValue_InContainer(Object).ToString();
-				if (!Value.IsEmpty() && Value != TEXT("None"))
-				{
-					return Value;
-				}
-			}
-
-			if (FTextProperty* TextProperty = CastField<FTextProperty>(Property))
-			{
-				const FString Value = TextProperty->GetPropertyValue_InContainer(Object).ToString();
-				if (!Value.IsEmpty())
-				{
-					return Value;
-				}
-			}
-		}
-
-		return DefaultValue;
-	}
-
-	FString PG54BCleanAssetName(const UObject* Asset)
-	{
-		if (!Asset)
-		{
-			return TEXT("");
-		}
-
-		FString Name = Asset->GetName();
-		Name.RemoveFromStart(TEXT("DA_"));
-		Name.RemoveFromStart(TEXT("BP_"));
-		Name = Name.Replace(TEXT("_"), TEXT(" "));
-		return Name;
-	}
-
-	FString PG54BGetHUDWeaponNameFromDataAsset(const APGCharacter* Character, int32 SlotNumber, const FString& FallbackName)
-	{
-		if (!Character)
-		{
-			return FallbackName;
-		}
-
-		UObject* WeaponAsset = nullptr;
-		if (SlotNumber <= 1)
-		{
-			WeaponAsset = PG54BGetObjectAssetProperty(Character, { TEXT("PrimaryCODWeaponDataAsset"), TEXT("PrimaryWeaponDataAsset"), TEXT("PrimaryWeaponData") });
-		}
-		else
-		{
-			WeaponAsset = PG54BGetObjectAssetProperty(Character, { TEXT("SecondaryCODWeaponDataAsset"), TEXT("SecondaryWeaponDataAsset"), TEXT("SecondaryWeaponData") });
-		}
-
-		if (!WeaponAsset)
-		{
-			return FallbackName;
-		}
-
-		const FString AssetFallback = PG54BCleanAssetName(WeaponAsset);
-		FString Name = PG54BReadStringFromObject(
-			WeaponAsset,
-			{ TEXT("WeaponName"), TEXT("DisplayName"), TEXT("Name"), TEXT("WeaponId"), TEXT("ItemName"), TEXT("Id") },
-			AssetFallback
-		);
-
-		if (Name.IsEmpty() || Name.Contains(TEXT("Unnamed")))
-		{
-			Name = AssetFallback;
-		}
-
-		return Name.IsEmpty() ? FallbackName : Name;
-	}
-}
 APGTDMPlayerHUD::APGTDMPlayerHUD()
 {
-	bDrawCleanHUD = true;
-	bRemoveLegacyWidgetsOnBeginPlay = true;
-	bAlwaysRemoveLegacyWidgets = true;
-	FeedMessageLifetime = 6.0f;
-	HUDTextScale = 1.0f;
-	LegacyWidgetCleanupFramesRemaining = 0;
-	MatchStatusText = TEXT("TEAM DEATHMATCH");
 }
-
 
 void APGTDMPlayerHUD::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (bRemoveLegacyWidgetsOnBeginPlay)
+	if (!bGPG65WidgetCleanupDone)
 	{
-		// Run cleanup for a few frames because Pawn widgets may be created after HUD BeginPlay.
-		LegacyWidgetCleanupFramesRemaining = 8;
-	}
-}
-
-namespace
-{
-	constexpr int32 GPG57DefaultScoreLimit = 75;
-	constexpr float GPG57DefaultMatchLengthSeconds = 600.0f;
-
-	float PG57ReadFloatPropertyOrDefault(const UObject* Object, std::initializer_list<const TCHAR*> Names, float DefaultValue)
-	{
-		if (!Object)
+		if (APlayerController* PC = GetOwningPlayerController())
 		{
-			return DefaultValue;
+			UWidgetLayoutLibrary::RemoveAllWidgets(PC);
+			bGPG65WidgetCleanupDone = true;
 		}
-
-		for (const TCHAR* Name : Names)
-		{
-			if (!Name)
-			{
-				continue;
-			}
-
-			FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
-			if (!Property)
-			{
-				continue;
-			}
-
-			if (FFloatProperty* FloatProperty = CastField<FFloatProperty>(Property))
-			{
-				return FloatProperty->GetPropertyValue_InContainer(Object);
-			}
-
-			if (FDoubleProperty* DoubleProperty = CastField<FDoubleProperty>(Property))
-			{
-				return static_cast<float>(DoubleProperty->GetPropertyValue_InContainer(Object));
-			}
-
-			if (FIntProperty* IntProperty = CastField<FIntProperty>(Property))
-			{
-				return static_cast<float>(IntProperty->GetPropertyValue_InContainer(Object));
-			}
-		}
-
-		return DefaultValue;
-	}
-
-	int32 PG57ReadIntPropertyOrDefault(const UObject* Object, std::initializer_list<const TCHAR*> Names, int32 DefaultValue)
-	{
-		return FMath::RoundToInt(PG57ReadFloatPropertyOrDefault(Object, Names, static_cast<float>(DefaultValue)));
-	}
-
-	int32 PG57GetScoreLimit(const UWorld* World)
-	{
-		const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
-		return PG57ReadIntPropertyOrDefault(GameState, { TEXT("ScoreLimit"), TEXT("TargetScore"), TEXT("KillLimit"), TEXT("WinningScore"), TEXT("TDMScoreLimit") }, GPG57DefaultScoreLimit);
-	}
-
-	float PG57GetMatchLengthSeconds(const UWorld* World)
-	{
-		const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
-		return PG57ReadFloatPropertyOrDefault(GameState, { TEXT("MatchLengthSeconds"), TEXT("TimeLimitSeconds"), TEXT("RoundTimeSeconds"), TEXT("MatchTimeLimit"), TEXT("TimeLimit") }, GPG57DefaultMatchLengthSeconds);
-	}
-
-	float PG57GetElapsedSeconds(const UWorld* World)
-	{
-		if (!World)
-		{
-			return 0.0f;
-		}
-
-		const AGameStateBase* GameState = World->GetGameState();
-		if (GameState)
-		{
-			const float ExplicitElapsed = PG57ReadFloatPropertyOrDefault(GameState, { TEXT("ElapsedTimeSeconds"), TEXT("MatchElapsedSeconds"), TEXT("RoundElapsedSeconds") }, -1.0f);
-			if (ExplicitElapsed >= 0.0f)
-			{
-				return ExplicitElapsed;
-			}
-
-		}
-
-		return World->GetTimeSeconds();
-	}
-
-	float PG57GetMatchTimeRemainingSeconds(const UWorld* World)
-	{
-		const float MatchLength = FMath::Max(1.0f, PG57GetMatchLengthSeconds(World));
-		const float Elapsed = FMath::Max(0.0f, PG57GetElapsedSeconds(World));
-		return FMath::Max(0.0f, MatchLength - Elapsed);
-	}
-
-	FString PG57FormatClock(float Seconds)
-	{
-		const int32 Total = FMath::Max(0, FMath::RoundToInt(Seconds));
-		const int32 Minutes = Total / 60;
-		const int32 Secs = Total % 60;
-		return FString::Printf(TEXT("%02d:%02d"), Minutes, Secs);
-	}
-
-	int32 PG57GetLocalTeamFromRows(const TArray<FPG56ScoreboardRow>& Rows)
-	{
-		for (const FPG56ScoreboardRow& Row : Rows)
-		{
-			if (Row.bIsLocal)
-			{
-				return Row.Team % 2;
-			}
-		}
-
-		return 0;
-	}
-
-	FString PG57GetOutcomeText(const TArray<FPG56ScoreboardRow>& Rows, int32 Team0Score, int32 Team1Score, int32 ScoreLimit, bool& bHasEnded)
-	{
-		bHasEnded = false;
-
-		const bool bHitScoreLimit = Team0Score >= ScoreLimit || Team1Score >= ScoreLimit;
-		if (!bHitScoreLimit)
-		{
-			return TEXT("");
-		}
-
-		bHasEnded = true;
-
-		if (Team0Score == Team1Score)
-		{
-			return TEXT("DRAW");
-		}
-
-		const int32 LocalTeam = PG57GetLocalTeamFromRows(Rows);
-		const int32 WinningTeam = Team0Score > Team1Score ? 0 : 1;
-		return LocalTeam == WinningTeam ? TEXT("VICTORY") : TEXT("DEFEAT");
-	}
-}
-
-namespace
-{
-	struct FPG58ScorePopupLine
-	{
-		FString Text;
-		float TimeSeconds = 0.0f;
-		float ScoreDelta = 0.0f;
-	};
-
-	static TWeakObjectPtr<APlayerState> GPG58TrackedLocalPlayerState;
-	static float GPG58LastLocalScore = 0.0f;
-	static int32 GPG58LastLocalKills = 0;
-	static int32 GPG58LastLocalTeamScore = 0;
-static int32 GPG58LocalStreak = 0;
-	static float GPG58LastScoreEventTime = -1000.0f;
-	static TArray<FPG58ScorePopupLine> GPG58ScorePopups;
-void PG58UpdateLocalScoreEvents(const UWorld* World, const APlayerState* LocalPlayerState)
-	{
-		if (!World || !LocalPlayerState)
-		{
-			return;
-		}
-
-		const float Now = World->GetTimeSeconds();
-		const float CurrentScore = LocalPlayerState->GetScore();
-		const int32 CurrentKills = PG56GetKills(LocalPlayerState);
-
-		TArray<FPG56ScoreboardRow> Rows;
-		int32 Team0Score = 0;
-		int32 Team1Score = 0;
-		PG56CollectScoreboardRows(World, LocalPlayerState, Rows, Team0Score, Team1Score);
-
-		int32 LocalTeam = 0;
-		for (const FPG56ScoreboardRow& Row : Rows)
-		{
-			if (Row.bIsLocal)
-			{
-				LocalTeam = Row.Team % 2;
-				break;
-			}
-		}
-
-		const int32 CurrentLocalTeamScore = (LocalTeam == 0) ? Team0Score : Team1Score;
-
-		if (GPG58TrackedLocalPlayerState.Get() != LocalPlayerState)
-		{
-			GPG58TrackedLocalPlayerState = const_cast<APlayerState*>(LocalPlayerState);
-			GPG58LastLocalScore = CurrentScore;
-			GPG58LastLocalKills = CurrentKills;
-			GPG58LastLocalTeamScore = CurrentLocalTeamScore;
-			GPG58LocalStreak = 0;
-			GPG58LastScoreEventTime = -1000.0f;
-			GPG58ScorePopups.Reset();
-
-			UE_LOG(LogTemp, Warning, TEXT("Package58B armed local score popup tracker. Score=%.1f Kills=%d TeamScore=%d"), CurrentScore, CurrentKills, CurrentLocalTeamScore);
-			return;
-		}
-
-		float ScoreDelta = CurrentScore - GPG58LastLocalScore;
-		const int32 KillDelta = CurrentKills - GPG58LastLocalKills;
-		const int32 TeamScoreDelta = CurrentLocalTeamScore - GPG58LastLocalTeamScore;
-
-		bool bScoreEvent = false;
-		FString PopupText;
-
-		if (ScoreDelta > 0.1f)
-		{
-			bScoreEvent = true;
-			PopupText = FString::Printf(TEXT("+%d"), FMath::Max(1, FMath::RoundToInt(ScoreDelta)));
-		}
-		else if (KillDelta > 0)
-		{
-			bScoreEvent = true;
-			ScoreDelta = static_cast<float>(KillDelta * 100);
-			PopupText = FString::Printf(TEXT("+%d"), FMath::RoundToInt(ScoreDelta));
-		}
-		else if (TeamScoreDelta > 0)
-		{
-			// Fallback: some prototype modes increase team score but not local PlayerState score.
-			// This still gives visible feedback so we know the HUD event layer is working.
-			bScoreEvent = true;
-			ScoreDelta = static_cast<float>(TeamScoreDelta * 100);
-			PopupText = FString::Printf(TEXT("+%d"), FMath::RoundToInt(ScoreDelta));
-		}
-
-		if (bScoreEvent)
-		{
-			if (Now - GPG58LastScoreEventTime > 8.0f)
-			{
-				GPG58LocalStreak = 0;
-			}
-
-			GPG58LocalStreak++;
-			GPG58LastScoreEventTime = Now;
-
-			FPG58ScorePopupLine Popup;
-			Popup.Text = PopupText.IsEmpty() ? TEXT("+100") : PopupText;
-			Popup.TimeSeconds = Now;
-			Popup.ScoreDelta = ScoreDelta;
-			GPG58ScorePopups.Insert(Popup, 0);
-
-			if (GPG58LocalStreak >= 2)
-			{
-				FPG58ScorePopupLine StreakPopup;
-				StreakPopup.Text = FString::Printf(TEXT("%d STREAK"), GPG58LocalStreak);
-				StreakPopup.TimeSeconds = Now;
-				StreakPopup.ScoreDelta = 0.0f;
-				GPG58ScorePopups.Insert(StreakPopup, 0);
-			}
-
-			while (GPG58ScorePopups.Num() > 5)
-			{
-				GPG58ScorePopups.RemoveAt(GPG58ScorePopups.Num() - 1);
-			}
-
-			UE_LOG(LogTemp, Warning, TEXT("Package58B score popup fired. ScoreDelta=%.1f KillDelta=%d TeamScoreDelta=%d Text=%s"), ScoreDelta, KillDelta, TeamScoreDelta, *PopupText);
-		}
-		else if (CurrentScore < GPG58LastLocalScore - 0.1f || CurrentKills < GPG58LastLocalKills)
-		{
-			GPG58LocalStreak = 0;
-			GPG58ScorePopups.Reset();
-		}
-
-		GPG58LastLocalScore = CurrentScore;
-		GPG58LastLocalKills = CurrentKills;
-		GPG58LastLocalTeamScore = CurrentLocalTeamScore;
-
-		for (int32 Index = GPG58ScorePopups.Num() - 1; Index >= 0; --Index)
-		{
-			if (Now - GPG58ScorePopups[Index].TimeSeconds > 3.0f)
-			{
-				GPG58ScorePopups.RemoveAt(Index);
-			}
-		}
-	}
-
-
-	float PG58GetPopupAlpha(const UWorld* World, const FPG58ScorePopupLine& Popup)
-	{
-		if (!World)
-		{
-			return 0.0f;
-		}
-
-		const float Age = World->GetTimeSeconds() - Popup.TimeSeconds;
-		if (Age < 0.0f || Age > 3.0f)
-		{
-			return 0.0f;
-		}
-
-		if (Age < 0.20f)
-		{
-			return FMath::Clamp(Age / 0.20f, 0.0f, 1.0f);
-		}
-
-		if (Age > 2.20f)
-		{
-			return FMath::Clamp(1.0f - ((Age - 2.20f) / 0.80f), 0.0f, 1.0f);
-		}
-
-		return 1.0f;
-	}
-
-	float PG58GetPopupYOffset(const UWorld* World, const FPG58ScorePopupLine& Popup)
-	{
-		if (!World)
-		{
-			return 0.0f;
-		}
-
-		const float Age = FMath::Max(0.0f, World->GetTimeSeconds() - Popup.TimeSeconds);
-		return -Age * 18.0f;
-	}
-}
-
-namespace
-{
-	static TWeakObjectPtr<APGCharacter> GPG59TrackedCharacterForPopup;
-	static int32 GPG59LastScore = 0;
-	static int32 GPG59LastKills = 0;
-	static float GPG59LastScoreEventTime = -1000.0f;
-	static int32 GPG59Streak = 0;
-
-	void PG59UpdateCharacterScoreEvents(const UWorld* World, APGCharacter* Character)
-	{
-		if (!World || !Character)
-		{
-			return;
-		}
-
-		const int32 CurrentScore = Character->GetHUDCombatScore();
-		const int32 CurrentKills = Character->GetHUDCombatKills();
-		const float Now = World->GetTimeSeconds();
-
-		if (GPG59TrackedCharacterForPopup.Get() != Character)
-		{
-			GPG59TrackedCharacterForPopup = Character;
-			GPG59LastScore = CurrentScore;
-			GPG59LastKills = CurrentKills;
-			GPG59LastScoreEventTime = -1000.0f;
-			GPG59Streak = 0;
-			UE_LOG(LogTemp, Warning, TEXT("Package59 HUD tracker armed | Score=%d Kills=%d"), CurrentScore, CurrentKills);
-			return;
-		}
-
-		const int32 ScoreDelta = CurrentScore - GPG59LastScore;
-		const int32 KillDelta = CurrentKills - GPG59LastKills;
-
-		if (ScoreDelta > 0 || KillDelta > 0)
-		{
-			if (Now - GPG59LastScoreEventTime > 8.0f)
-			{
-				GPG59Streak = 0;
-			}
-
-			GPG59Streak++;
-			GPG59LastScoreEventTime = Now;
-
-			FPG58ScorePopupLine Popup;
-			Popup.Text = FString::Printf(TEXT("+%d"), ScoreDelta > 0 ? ScoreDelta : 100);
-			Popup.TimeSeconds = Now;
-			Popup.ScoreDelta = static_cast<float>(ScoreDelta > 0 ? ScoreDelta : 100);
-			GPG58ScorePopups.Insert(Popup, 0);
-
-			if (GPG59Streak >= 2)
-			{
-				FPG58ScorePopupLine StreakPopup;
-				StreakPopup.Text = FString::Printf(TEXT("%d STREAK"), GPG59Streak);
-				StreakPopup.TimeSeconds = Now;
-				StreakPopup.ScoreDelta = 0.0f;
-				GPG58ScorePopups.Insert(StreakPopup, 0);
-			}
-
-			while (GPG58ScorePopups.Num() > 5)
-			{
-				GPG58ScorePopups.RemoveAt(GPG58ScorePopups.Num() - 1);
-			}
-
-			UE_LOG(LogTemp, Warning, TEXT("Package59 popup fired | ScoreDelta=%d KillDelta=%d"), ScoreDelta, KillDelta);
-		}
-		else if (CurrentScore < GPG59LastScore || CurrentKills < GPG59LastKills)
-		{
-			GPG59Streak = 0;
-		}
-
-		GPG59LastScore = CurrentScore;
-		GPG59LastKills = CurrentKills;
 	}
 }
 
@@ -815,524 +1636,115 @@ void APGTDMPlayerHUD::DrawHUD()
 		return;
 	}
 
-	// Clean HUD: keep legacy UMG overlays away.
-	UWidgetLayoutLibrary::RemoveAllWidgets(this);
-
+	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
 	APlayerController* PC = GetOwningPlayerController();
-	APGCharacter* Character = PC ? Cast<APGCharacter>(PC->GetPawn()) : nullptr;
+	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	APlayerState* LocalPlayerState = PC ? PC->PlayerState : nullptr;
+	UWorld* World = GetWorld();
+	UObject* GameState = World ? World->GetGameState() : nullptr;
 
-	UFont* SmallFont = GEngine ? GEngine->GetSmallFont() : nullptr;
+	FPG65HudSnapshot Snapshot;
+	PG65CollectSnapshot(PC, Snapshot);
+	Package65DApplyRuntimeHudFixes(PC, GameState, World, Snapshot);
+	PG65UpdateScorePopup(World, LocalPlayerState, Pawn, Snapshot);
+	Package65EUpdateGuaranteedYellowPopup(World, LocalPlayerState, Pawn, Snapshot);
+	Package65DUpdateYellowPopupFromKillfeed(World, GameState, LocalPlayerState);
 
-	auto DrawShadowTextLocal = [this, SmallFont](const FString& Text, float X, float Y, float Scale, const FColor& Color, bool bRightAlign)
+	const float W = Canvas->SizeX;
+	const float H = Canvas->SizeY;
+	const float CX = W * 0.5f;
+	const float CY = H * 0.5f;
+
+	int32 Team0 = 0;
+	int32 Team1 = 0;
+	PG65ReadTeamScores(GameState, World, Team0, Team1);
+
+	const int32 ScoreLimit = PG65GetScoreLimit(GameState);
+	const FString TimerText = PG65FormatTime(PG65GetMatchTimeRemaining(GameState, World));
+
+	// Top match bar.
+	const float TopW = 560.0f;
+	const float TopX = CX - TopW * 0.5f;
+	PG65DrawPanel(this, TopX, 14.0f, TopW, 46.0f, 0.48f);
+	PG65DrawText(this, Font, TEXT("TEAM DEATHMATCH"), CX, 22.0f, 0.82f, FLinearColor(0.78f, 0.84f, 0.90f, 1.0f), true);
+	PG65DrawText(this, Font, FString::Printf(TEXT("%02d  -  %02d"), Team0, Team1), CX, 37.0f, 1.18f, FLinearColor::White, true);
+	PG65DrawText(this, Font, TimerText, TopX + TopW - 24.0f, 32.0f, 0.90f, FLinearColor(0.88f, 0.92f, 0.96f, 1.0f), false, true);
+	PG65DrawText(this, Font, FString::Printf(TEXT("LIMIT %d"), ScoreLimit), TopX + 24.0f, 32.0f, 0.74f, FLinearColor(0.70f, 0.76f, 0.82f, 1.0f));
+
+	PG65DrawCrosshair(this, CX, CY, Snapshot.bADS);
+	PG65DrawHitMarker(this, CX, CY, Snapshot);
+
+	// Center elimination score popup. Lifetime is below 2 seconds by design.
+	const float PopupAge = World ? World->GetTimeSeconds() - GPG65Popup.StartTime : 999.0f;
+	if (!GPG65Popup.Text.IsEmpty() && PopupAge >= 0.0f && PopupAge <= 1.45f)
 	{
-		if (Text.IsEmpty())
-		{
-			return;
-		}
-
-		float TextWidth = 0.0f;
-		float TextHeight = 0.0f;
-		GetTextSize(Text, TextWidth, TextHeight, SmallFont, Scale);
-
-		if (bRightAlign)
-		{
-			X -= TextWidth;
-		}
-
-		DrawText(Text, FColor(0, 0, 0, 230), X + 1.5f, Y + 1.5f, SmallFont, Scale, false);
-		DrawText(Text, Color, X, Y, SmallFont, Scale, false);
-	};
-
-	auto DrawShadowTextAlphaLocal = [this, SmallFont](const FString& Text, float X, float Y, float Scale, float Alpha, bool bCenter)
-	{
-		if (Text.IsEmpty() || Alpha <= 0.01f)
-		{
-			return;
-		}
-
-		float TextWidth = 0.0f;
-		float TextHeight = 0.0f;
-		GetTextSize(Text, TextWidth, TextHeight, SmallFont, Scale);
-
-		if (bCenter)
-		{
-			X -= TextWidth * 0.5f;
-		}
-
-		const uint8 A = static_cast<uint8>(FMath::Clamp(Alpha, 0.0f, 1.0f) * 255.0f);
-		DrawText(Text, FColor(0, 0, 0, A), X + 1.5f, Y + 1.5f, SmallFont, Scale, false);
-		DrawText(Text, FColor(255, 255, 255, A), X, Y, SmallFont, Scale, false);
-	};
-
-	const float CX = Canvas->SizeX * 0.5f;
-	const float CY = Canvas->SizeY * 0.5f;
-
-	TArray<FPG56ScoreboardRow> ScoreRows;
-	int32 Team0Score = 0;
-	int32 Team1Score = 0;
-	PG56CollectScoreboardRows(GetWorld(), LocalPlayerState, ScoreRows, Team0Score, Team1Score);
-	PG56UpdateKillfeedFromScores(GetWorld());
-	PG59UpdateCharacterScoreEvents(GetWorld(), Character);
-
-	const int32 ScoreLimit = PG57GetScoreLimit(GetWorld());
-	const float TimeRemaining = PG57GetMatchTimeRemainingSeconds(GetWorld());
-
-	// Top compact TDM score + match timer.
-	const FString TopLine = FString::Printf(TEXT("TEAM DEATHMATCH   %02d  -  %02d     %s     LIMIT %d"), Team0Score, Team1Score, *PG57FormatClock(TimeRemaining), ScoreLimit);
-	float TopW = 0.0f;
-	float TopH = 0.0f;
-	GetTextSize(TopLine, TopW, TopH, SmallFont, 1.0f);
-	DrawShadowTextLocal(TopLine, (Canvas->SizeX - TopW) * 0.5f, 18.0f, 1.0f, FColor::White, false);
-
-	// Minimal crosshair.
-	const FLinearColor CrosshairColor = FLinearColor(1.0f, 1.0f, 1.0f, 0.90f);
-	DrawLine(CX - 9.0f, CY, CX - 3.0f, CY, CrosshairColor, 1.5f);
-	DrawLine(CX + 3.0f, CY, CX + 9.0f, CY, CrosshairColor, 1.5f);
-	DrawLine(CX, CY - 9.0f, CX, CY - 3.0f, CrosshairColor, 1.5f);
-	DrawLine(CX, CY + 3.0f, CX, CY + 9.0f, CrosshairColor, 1.5f);
-
-
-	// Package59 restored Canvas hitmarker.
-	if (Character)
-	{
-		const float HitAlpha = Character->GetHUDHitMarkerAlpha();
-		if (HitAlpha > 0.01f)
-		{
-			const float Gap = Character->IsHUDHitMarkerKill() ? 8.0f : 6.0f;
-			const float Len = Character->IsHUDHitMarkerKill() ? 15.0f : 11.0f;
-			const float Thickness = Character->IsHUDHitMarkerKill() ? 2.2f : 1.7f;
-			const FLinearColor HMColor(1.0f, 1.0f, 1.0f, HitAlpha);
-
-			DrawLine(CX - Gap - Len, CY - Gap - Len, CX - Gap, CY - Gap, HMColor, Thickness);
-			DrawLine(CX + Gap, CY - Gap, CX + Gap + Len, CY - Gap - Len, HMColor, Thickness);
-			DrawLine(CX - Gap - Len, CY + Gap + Len, CX - Gap, CY + Gap, HMColor, Thickness);
-			DrawLine(CX + Gap, CY + Gap, CX + Gap + Len, CY + Gap + Len, HMColor, Thickness);
-
-			if (Character->IsHUDHitMarkerHeadshot())
-			{
-				DrawShadowTextAlphaLocal(TEXT("HEADSHOT"), CX, CY + 28.0f, 0.75f, HitAlpha, true);
-			}
-			else if (Character->IsHUDHitMarkerKill())
-			{
-				DrawShadowTextAlphaLocal(TEXT("KILL"), CX, CY + 28.0f, 0.75f, HitAlpha, true);
-			}
-		}
+		const float Fade = PopupAge > 1.05f ? FMath::Clamp(1.0f - ((PopupAge - 1.05f) / 0.40f), 0.0f, 1.0f) : 1.0f;
+		const float FloatY = CY - 120.0f - PopupAge * 16.0f;
+		PG65DrawText(this, Font, GPG65Popup.Text, CX, FloatY, 1.85f, FLinearColor(1.0f, 0.82f, 0.22f, Fade), true);
 	}
-	// Package58 score popup/streak feedback.
-	float PopupY = CY - 78.0f;
-	for (int32 Index = 0; Index < GPG58ScorePopups.Num(); ++Index)
+	else if (PopupAge > 1.45f)
 	{
-		const FPG58ScorePopupLine& Popup = GPG58ScorePopups[Index];
-		const float Alpha = PG58GetPopupAlpha(GetWorld(), Popup);
-		const float YOffset = PG58GetPopupYOffset(GetWorld(), Popup);
-		const float Scale = Popup.Text.Contains(TEXT("STREAK")) ? 1.12f : 1.35f;
-		DrawShadowTextAlphaLocal(Popup.Text, CX, PopupY + YOffset + static_cast<float>(Index) * 26.0f, Scale, Alpha, true);
+		GPG65Popup.Text.Empty();
 	}
 
-	// Ammo/weapon block.
-	const int32 Ammo = Character ? Character->GetHUDCurrentAmmo() : 0;
-	const int32 Reserve = Character ? Character->GetHUDReserveAmmo() : 0;
-
-	const int32 SlotNumber = Character ? Character->GetHUDWeaponSlotIndex() + 1 : 1;
-	FString WeaponName = Character ? Character->GetHUDWeaponName() : TEXT("MP7");
-	if (WeaponName.IsEmpty() || WeaponName.Contains(TEXT("Unnamed")))
+	// Package65E guaranteed yellow +100 popup. Independent from the older detector.
+	const float Popup65EAge = World ? World->GetTimeSeconds() - GPG65EGuaranteedPopup.StartTime : 999.0f;
+	if (!GPG65EGuaranteedPopup.Text.IsEmpty() && Popup65EAge >= 0.0f && Popup65EAge <= 1.45f)
 	{
-		WeaponName = TEXT("MP7");
+		const float Fade65E = Popup65EAge > 1.05f ? FMath::Clamp(1.0f - ((Popup65EAge - 1.05f) / 0.40f), 0.0f, 1.0f) : 1.0f;
+		const float Float65EY = CY - 154.0f - Popup65EAge * 18.0f;
+		PG65DrawText(this, Font, GPG65EGuaranteedPopup.Text, CX, Float65EY, 2.05f, FLinearColor(1.0f, 0.82f, 0.18f, Fade65E), true);
+	}
+	else if (Popup65EAge > 1.45f)
+	{
+		GPG65EGuaranteedPopup.Text.Empty();
+	}
+	PG65DrawKillfeed(this, Font, GameState, World, W);
+
+	// Health / armor panel.
+	const float LeftX = 28.0f;
+	const float BottomY = H - 126.0f;
+	PG65DrawPanel(this, LeftX, BottomY, 315.0f, 96.0f, 0.50f);
+	PG65DrawText(this, Font, TEXT("OPERATOR"), LeftX + 18.0f, BottomY + 10.0f, 0.74f, FLinearColor(0.66f, 0.72f, 0.78f, 1.0f));
+	PG65DrawText(this, Font, FString::Printf(TEXT("HP %.0f / %.0f"), Snapshot.Health, Snapshot.MaxHealth), LeftX + 18.0f, BottomY + 28.0f, 0.86f, FLinearColor::White);
+	PG65DrawBar(this, LeftX + 18.0f, BottomY + 52.0f, 178.0f, 12.0f, Snapshot.Health / Snapshot.MaxHealth, FLinearColor(0.28f, 0.86f, 0.42f, 0.95f));
+
+	if (Snapshot.Armor > 0.0f)
+	{
+		PG65DrawText(this, Font, FString::Printf(TEXT("AR %.0f"), Snapshot.Armor), LeftX + 210.0f, BottomY + 28.0f, 0.82f, FLinearColor(0.76f, 0.86f, 1.0f, 1.0f));
+		PG65DrawBar(this, LeftX + 210.0f, BottomY + 52.0f, 82.0f, 12.0f, Snapshot.Armor / Snapshot.MaxArmor, FLinearColor(0.30f, 0.56f, 1.0f, 0.90f));
 	}
 
-	WeaponName = PG54BGetHUDWeaponNameFromDataAsset(Character, SlotNumber, WeaponName);
+	PG65DrawText(this, Font, FString::Printf(TEXT("K %d   D %d   SCORE %d"), Snapshot.Kills, Snapshot.Deaths, Snapshot.Score), LeftX + 18.0f, BottomY + 72.0f, 0.86f, FLinearColor(0.92f, 0.95f, 0.98f, 1.0f));
 
-	const FString FireMode = (Character && Character->IsHUDFireModeAuto()) ? TEXT("AUTO") : TEXT("SEMI");
+	// Weapon / ammo panel.
+	const float RightW = 380.0f;
+	const float RightX = W - RightW - 28.0f;
+	const float RightY = H - 118.0f;
+	PG65DrawPanel(this, RightX, RightY, RightW, 88.0f, 0.50f);
 
-	const FString WeaponLine = FString::Printf(TEXT("SLOT %d - %s [%s]"), SlotNumber, *WeaponName, *FireMode);
-	const FString AmmoLine = FString::Printf(TEXT("%d / %d"), Ammo, Reserve);
+	PG65DrawText(this, Font, FString::Printf(TEXT("SLOT %d  //  %s"), Snapshot.WeaponSlot, *Snapshot.FireMode), RightX + 18.0f, RightY + 10.0f, 0.74f, FLinearColor(0.66f, 0.72f, 0.78f, 1.0f));
+	PG65DrawText(this, Font, Snapshot.WeaponName.ToUpper(), RightX + 18.0f, RightY + 31.0f, 1.02f, FLinearColor::White);
+	PG65DrawText(this, Font, FString::Printf(TEXT("%d / %d"), Snapshot.Ammo, Snapshot.ReserveAmmo), RightX + RightW - 18.0f, RightY + 34.0f, 1.78f, FLinearColor::White, false, true);
 
-	const float Right = Canvas->SizeX - 42.0f;
-	const float BaseY = Canvas->SizeY - 92.0f;
-
-	DrawShadowTextLocal(WeaponLine, Right, BaseY, 1.0f, FColor::White, true);
-	DrawShadowTextLocal(AmmoLine, Right, BaseY + 30.0f, 1.65f, FColor::White, true);
-
-	// Local combat stats.
-	int32 LocalKills = 0;
-	int32 LocalDeaths = 0;
-	int32 LocalScore = 0;
-
-	if (Character)
+	if (Snapshot.Ammo <= 5 && Snapshot.ReserveAmmo > 0)
 	{
-		LocalKills = Character->GetHUDCombatKills();
-		LocalDeaths = Character->GetHUDCombatDeaths();
-		LocalScore = Character->GetHUDCombatScore();
-	}
-	else if (Character)
-	{
-		LocalKills = Character->GetHUDCombatKills();
-		LocalDeaths = Character->GetHUDCombatDeaths();
-		LocalScore = Character->GetHUDCombatScore();
-	}
-	else if (LocalPlayerState)
-	{
-		LocalKills = PG56GetKills(LocalPlayerState);
-		LocalDeaths = PG56GetDeaths(LocalPlayerState);
-		LocalScore = FMath::RoundToInt(LocalPlayerState->GetScore());
+		PG65DrawText(this, Font, TEXT("LOW AMMO"), RightX + RightW - 18.0f, RightY + 67.0f, 0.74f, FLinearColor(1.0f, 0.38f, 0.28f, 1.0f), false, true);
 	}
 
-	DrawShadowTextLocal(TEXT("GRAYWAR CLEAN HUD"), 32.0f, Canvas->SizeY - 74.0f, 0.85f, FColor::White, false);
-	DrawShadowTextLocal(FString::Printf(TEXT("K %d   D %d   SCORE %d"), LocalKills, LocalDeaths, LocalScore), 32.0f, Canvas->SizeY - 50.0f, 0.85f, FColor::White, false);
-
-	// Killfeed, top-right.
-	const float FeedX = Canvas->SizeX - 44.0f;
-	float FeedY = 76.0f;
-	for (const FPG56KillfeedLine& Line : GPG56Killfeed)
+	// Match point / end state.
+	if (Team0 >= ScoreLimit || Team1 >= ScoreLimit)
 	{
-		DrawShadowTextLocal(Line.Text, FeedX, FeedY, 0.9f, FColor::White, true);
-		FeedY += 22.0f;
+		const bool bMyTeamWon = Snapshot.TeamId == 0 ? Team0 > Team1 : Team1 > Team0;
+		const FString ResultText = Team0 == Team1 ? TEXT("DRAW") : (bMyTeamWon ? TEXT("VICTORY") : TEXT("DEFEAT"));
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.68f), 0.0f, CY - 92.0f, W, 184.0f);
+		PG65DrawText(this, Font, ResultText, CX, CY - 54.0f, 2.25f, FLinearColor::White, true);
+		PG65DrawText(this, Font, FString::Printf(TEXT("FINAL SCORE   %02d - %02d"), Team0, Team1), CX, CY + 20.0f, 1.05f, FLinearColor(0.82f, 0.88f, 0.94f, 1.0f), true);
+	}
+	else if (FMath::Max(Team0, Team1) >= ScoreLimit - 5)
+	{
+		PG65DrawText(this, Font, TEXT("MATCH POINT"), CX, 67.0f, 1.02f, FLinearColor(1.0f, 0.82f, 0.38f, 1.0f), true);
 	}
 
-	// Match point and victory banner. Visual only for now; real match flow comes later.
-	const int32 LeadingScore = FMath::Max(Team0Score, Team1Score);
-	bool bHasEnded = false;
-	const FString OutcomeText = PG57GetOutcomeText(ScoreRows, Team0Score, Team1Score, ScoreLimit, bHasEnded);
-
-	if (bHasEnded)
-	{
-		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.62f), 0.0f, CY - 92.0f, Canvas->SizeX, 184.0f);
-
-		float OutcomeW = 0.0f;
-		float OutcomeH = 0.0f;
-		GetTextSize(OutcomeText, OutcomeW, OutcomeH, SmallFont, 2.25f);
-		DrawShadowTextLocal(OutcomeText, (Canvas->SizeX - OutcomeW) * 0.5f, CY - 54.0f, 2.25f, FColor::White, false);
-
-		const FString SubLine = FString::Printf(TEXT("FINAL SCORE   %02d - %02d"), Team0Score, Team1Score);
-		float SubW = 0.0f;
-		float SubH = 0.0f;
-		GetTextSize(SubLine, SubW, SubH, SmallFont, 1.05f);
-		DrawShadowTextLocal(SubLine, (Canvas->SizeX - SubW) * 0.5f, CY + 22.0f, 1.05f, FColor::White, false);
-	}
-	else if (LeadingScore >= FMath::Max(1, ScoreLimit - 5))
-	{
-		const FString MatchPoint = TEXT("MATCH POINT");
-		float MPW = 0.0f;
-		float MPH = 0.0f;
-		GetTextSize(MatchPoint, MPW, MPH, SmallFont, 1.1f);
-		DrawShadowTextLocal(MatchPoint, (Canvas->SizeX - MPW) * 0.5f, 48.0f, 1.1f, FColor::White, false);
-	}
-
-	// Hold TAB scoreboard.
-	const bool bShowScoreboard = PC && PC->IsInputKeyDown(EKeys::Tab);
-	if (bShowScoreboard)
-	{
-		const float PanelW = FMath::Min(760.0f, Canvas->SizeX - 120.0f);
-		const float PanelH = FMath::Min(520.0f, Canvas->SizeY - 150.0f);
-		const float PanelX = (Canvas->SizeX - PanelW) * 0.5f;
-		const float PanelY = 92.0f;
-
-		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f), PanelX, PanelY, PanelW, PanelH);
-		DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.10f), PanelX, PanelY, PanelW, 34.0f);
-
-		DrawShadowTextLocal(TEXT("SCOREBOARD"), PanelX + 20.0f, PanelY + 9.0f, 1.0f, FColor::White, false);
-		DrawShadowTextLocal(FString::Printf(TEXT("TEAM 0  %02d     TEAM 1  %02d     %s"), Team0Score, Team1Score, *PG57FormatClock(TimeRemaining)), PanelX + PanelW - 20.0f, PanelY + 9.0f, 1.0f, FColor::White, true);
-
-		float RowY = PanelY + 52.0f;
-		DrawShadowTextLocal(TEXT("PLAYER"), PanelX + 24.0f, RowY, 0.85f, FColor::White, false);
-		DrawShadowTextLocal(TEXT("TEAM"), PanelX + PanelW - 280.0f, RowY, 0.85f, FColor::White, false);
-		DrawShadowTextLocal(TEXT("K"), PanelX + PanelW - 170.0f, RowY, 0.85f, FColor::White, false);
-		DrawShadowTextLocal(TEXT("D"), PanelX + PanelW - 110.0f, RowY, 0.85f, FColor::White, false);
-		DrawShadowTextLocal(TEXT("SCORE"), PanelX + PanelW - 58.0f, RowY, 0.85f, FColor::White, true);
-
-		RowY += 24.0f;
-
-		const int32 MaxRows = FMath::Min(14, ScoreRows.Num());
-		for (int32 Index = 0; Index < MaxRows; ++Index)
-		{
-			const FPG56ScoreboardRow& Row = ScoreRows[Index];
-
-			if (Row.bIsLocal)
-			{
-				DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.08f), PanelX + 14.0f, RowY - 2.0f, PanelW - 28.0f, 23.0f);
-			}
-
-			const FString PlayerName = Row.bIsLocal ? FString::Printf(TEXT("> %s"), *Row.Name) : Row.Name;
-			DrawShadowTextLocal(PlayerName, PanelX + 24.0f, RowY, 0.9f, FColor::White, false);
-			DrawShadowTextLocal(FString::Printf(TEXT("%d"), Row.Team), PanelX + PanelW - 270.0f, RowY, 0.9f, FColor::White, false);
-			DrawShadowTextLocal(FString::Printf(TEXT("%d"), Row.Kills), PanelX + PanelW - 166.0f, RowY, 0.9f, FColor::White, false);
-			DrawShadowTextLocal(FString::Printf(TEXT("%d"), Row.Deaths), PanelX + PanelW - 106.0f, RowY, 0.9f, FColor::White, false);
-			DrawShadowTextLocal(FString::Printf(TEXT("%d"), Row.Score), PanelX + PanelW - 58.0f, RowY, 0.9f, FColor::White, true);
-
-			RowY += 26.0f;
-		}
-
-		DrawShadowTextLocal(FString::Printf(TEXT("LIMIT %d   HOLD TAB"), ScoreLimit), PanelX + PanelW - 20.0f, PanelY + PanelH - 30.0f, 0.75f, FColor::White, true);
-	}
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-APGCharacter* APGTDMPlayerHUD::GetOwningPGCharacter() const
-{
-	if (APlayerController* PC = GetOwningPlayerController())
-	{
-		return Cast<APGCharacter>(PC->GetPawn());
-	}
-
-	return nullptr;
-}
-
-void APGTDMPlayerHUD::AddEventFeedMessage(const FString& Message)
-{
-	if (Message.IsEmpty())
-	{
-		return;
-	}
-
-	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
-
-	FPGTDMHudFeedMessage NewMessage;
-	NewMessage.Message = Message;
-	NewMessage.ExpireTime = Now + FeedMessageLifetime;
-
-	FeedMessages.Insert(NewMessage, 0);
-
-	constexpr int32 MaxFeedMessages = 6;
-	while (FeedMessages.Num() > MaxFeedMessages)
-	{
-		FeedMessages.RemoveAt(FeedMessages.Num() - 1);
-	}
-}
-
-void APGTDMPlayerHUD::AddEventFeedEntry(const FString& Message)
-{
-	AddEventFeedMessage(Message);
-}
-
-void APGTDMPlayerHUD::AddTDMEventMessage(const FString& Message)
-{
-	AddEventFeedMessage(Message);
-}
-
-void APGTDMPlayerHUD::AddKillFeedMessage(const FString& Killer, const FString& Victim)
-{
-	AddEventFeedMessage(FString::Printf(TEXT("%s eliminated %s"), *Killer, *Victim));
-}
-
-void APGTDMPlayerHUD::AddKillFeedMessageText(const FString& Message)
-{
-	AddEventFeedMessage(Message);
-}
-
-void APGTDMPlayerHUD::ShowMatchWarning(const FString& Message)
-{
-	MatchStatusText = Message.IsEmpty() ? TEXT("TEAM DEATHMATCH") : Message;
-	AddEventFeedMessage(MatchStatusText);
-}
-
-void APGTDMPlayerHUD::SetMatchStatusText(const FString& Message)
-{
-	MatchStatusText = Message.IsEmpty() ? TEXT("TEAM DEATHMATCH") : Message;
-}
-
-int32 APGTDMPlayerHUD::ReadIntPropertyByNames(const UObject* Object, const TCHAR* const* Names, int32 Count, int32 DefaultValue)
-{
-	if (!Object)
-	{
-		return DefaultValue;
-	}
-
-	for (int32 Index = 0; Index < Count; ++Index)
-	{
-		const FName PropertyName(Names[Index]);
-
-		if (const FIntProperty* IntProperty = FindFProperty<FIntProperty>(Object->GetClass(), PropertyName))
-		{
-			return IntProperty->GetPropertyValue_InContainer(Object);
-		}
-
-		if (const FFloatProperty* FloatProperty = FindFProperty<FFloatProperty>(Object->GetClass(), PropertyName))
-		{
-			return FMath::RoundToInt(FloatProperty->GetPropertyValue_InContainer(Object));
-		}
-	}
-
-	return DefaultValue;
-}
-
-float APGTDMPlayerHUD::ReadFloatPropertyByNames(const UObject* Object, const TCHAR* const* Names, int32 Count, float DefaultValue)
-{
-	if (!Object)
-	{
-		return DefaultValue;
-	}
-
-	for (int32 Index = 0; Index < Count; ++Index)
-	{
-		const FName PropertyName(Names[Index]);
-
-		if (const FFloatProperty* FloatProperty = FindFProperty<FFloatProperty>(Object->GetClass(), PropertyName))
-		{
-			return FloatProperty->GetPropertyValue_InContainer(Object);
-		}
-
-		if (const FIntProperty* IntProperty = FindFProperty<FIntProperty>(Object->GetClass(), PropertyName))
-		{
-			return static_cast<float>(IntProperty->GetPropertyValue_InContainer(Object));
-		}
-	}
-
-	return DefaultValue;
-}
-
-void APGTDMPlayerHUD::DrawShadowText(const FString& Text, float X, float Y, float Scale, const FColor& Color, bool bRightAlign)
-{
-	if (Text.IsEmpty())
-	{
-		return;
-	}
-
-	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
-
-	float TextWidth = 0.0f;
-	float TextHeight = 0.0f;
-	GetTextSize(Text, TextWidth, TextHeight, Font, Scale);
-
-	if (bRightAlign)
-	{
-		X -= TextWidth;
-	}
-
-	DrawText(Text, FColor(0, 0, 0, 220), X + 1.0f, Y + 1.0f, Font, Scale, false);
-	DrawText(Text, Color, X, Y, Font, Scale, false);
-}
-
-void APGTDMPlayerHUD::DrawCleanCrosshair()
-{
-	const float CX = Canvas->SizeX * 0.5f;
-	const float CY = Canvas->SizeY * 0.5f;
-
-	const FLinearColor CrosshairColor = FLinearColor(1.0f, 1.0f, 1.0f, 0.85f);
-
-	DrawLine(CX - 9.0f, CY, CX - 3.0f, CY, CrosshairColor, 1.5f);
-	DrawLine(CX + 3.0f, CY, CX + 9.0f, CY, CrosshairColor, 1.5f);
-	DrawLine(CX, CY - 9.0f, CX, CY - 3.0f, CrosshairColor, 1.5f);
-	DrawLine(CX, CY + 3.0f, CX, CY + 9.0f, CrosshairColor, 1.5f);
-}
-
-void APGTDMPlayerHUD::DrawTopMatchBar()
-{
-	AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState<AGameStateBase>() : nullptr;
-
-	const TCHAR* TeamOneNames[] = { TEXT("TeamOneScore"), TEXT("Team1Score"), TEXT("TeamAScore"), TEXT("BlueTeamScore"), TEXT("AlliesScore") };
-	const TCHAR* TeamTwoNames[] = { TEXT("TeamTwoScore"), TEXT("Team2Score"), TEXT("TeamBScore"), TEXT("RedTeamScore"), TEXT("AxisScore") };
-	const TCHAR* RemainingNames[] = { TEXT("MatchTimeRemaining"), TEXT("RemainingMatchTime"), TEXT("RemainingTime"), TEXT("TimeRemaining") };
-
-	const int32 TeamOneScore = ReadIntPropertyByNames(GameState, TeamOneNames, UE_ARRAY_COUNT(TeamOneNames), 0);
-	const int32 TeamTwoScore = ReadIntPropertyByNames(GameState, TeamTwoNames, UE_ARRAY_COUNT(TeamTwoNames), 0);
-	const float TimeRemaining = ReadFloatPropertyByNames(GameState, RemainingNames, UE_ARRAY_COUNT(RemainingNames), -1.0f);
-
-	FString TimeText = TEXT("--:--");
-	if (TimeRemaining >= 0.0f)
-	{
-		const int32 TotalSeconds = FMath::Max(0, FMath::RoundToInt(TimeRemaining));
-		TimeText = FString::Printf(TEXT("%02d:%02d"), TotalSeconds / 60, TotalSeconds % 60);
-	}
-
-	const FString Title = MatchStatusText.IsEmpty() ? TEXT("TEAM DEATHMATCH") : MatchStatusText;
-	const FString TopLine = FString::Printf(TEXT("%s   %d  -  %d   %s"), *Title, TeamOneScore, TeamTwoScore, *TimeText);
-
-	float TextWidth = 0.0f;
-	float TextHeight = 0.0f;
-	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
-	GetTextSize(TopLine, TextWidth, TextHeight, Font, HUDTextScale);
-
-	DrawShadowText(TopLine, (Canvas->SizeX - TextWidth) * 0.5f, 18.0f, HUDTextScale, FColor::White, false);
-}
-
-void APGTDMPlayerHUD::DrawBottomLeftStatus(APGCharacter* Character)
-{
-	APlayerController* PC = GetOwningPlayerController();
-	APlayerState* PlayerState = PC ? PC->PlayerState : nullptr;
-
-	const TCHAR* KillsNames[] = { TEXT("Kills"), TEXT("KillCount"), TEXT("PlayerKills") };
-	const TCHAR* DeathsNames[] = { TEXT("Deaths"), TEXT("DeathCount"), TEXT("PlayerDeaths") };
-	const TCHAR* HealthNames[] = { TEXT("CurrentHealth"), TEXT("Health") };
-	const TCHAR* MaxHealthNames[] = { TEXT("MaxHealth"), TEXT("MaximumHealth") };
-
-	const int32 Kills = ReadIntPropertyByNames(PlayerState, KillsNames, UE_ARRAY_COUNT(KillsNames), 0);
-	const int32 Deaths = ReadIntPropertyByNames(PlayerState, DeathsNames, UE_ARRAY_COUNT(DeathsNames), 0);
-
-	const float Health = ReadFloatPropertyByNames(Character, HealthNames, UE_ARRAY_COUNT(HealthNames), -1.0f);
-	const float MaxHealth = ReadFloatPropertyByNames(Character, MaxHealthNames, UE_ARRAY_COUNT(MaxHealthNames), -1.0f);
-
-	float X = 32.0f;
-	float Y = Canvas->SizeY - 88.0f;
-
-	DrawShadowText(FString::Printf(TEXT("KILLS %d   DEATHS %d"), Kills, Deaths), X, Y, HUDTextScale, FColor::White, false);
-	Y += 22.0f;
-
-	if (Health >= 0.0f)
-	{
-		if (MaxHealth > 0.0f)
-		{
-			DrawShadowText(FString::Printf(TEXT("HEALTH %.0f / %.0f"), Health, MaxHealth), X, Y, HUDTextScale, FColor::White, false);
-		}
-		else
-		{
-			DrawShadowText(FString::Printf(TEXT("HEALTH %.0f"), Health), X, Y, HUDTextScale, FColor::White, false);
-		}
-	}
-	else
-	{
-		DrawShadowText(TEXT("HEALTH --"), X, Y, HUDTextScale, FColor::White, false);
-	}
-}
-
-void APGTDMPlayerHUD::DrawBottomRightWeapon(APGCharacter* Character)
-{
-	const int32 Ammo = Character ? Character->GetHUDCurrentAmmo() : 0;
-	const int32 Reserve = Character ? Character->GetHUDReserveAmmo() : 0;
-	const FString WeaponName = Character ? Character->GetHUDWeaponName() : TEXT("WEAPON");
-	const int32 SlotNumber = Character ? Character->GetHUDWeaponSlotIndex() + 1 : 1;
-	const FString FireMode = (Character && Character->IsHUDFireModeAuto()) ? TEXT("AUTO") : TEXT("SEMI");
-
-	const FString WeaponLine = FString::Printf(TEXT("SLOT %d - %s [%s]"), SlotNumber, *WeaponName, *FireMode);
-	const FString AmmoLine = FString::Printf(TEXT("%d / %d"), Ammo, Reserve);
-
-	const float Right = Canvas->SizeX - 36.0f;
-	const float BaseY = Canvas->SizeY - 92.0f;
-
-	DrawShadowText(WeaponLine, Right, BaseY, HUDTextScale, FColor::White, true);
-	DrawShadowText(AmmoLine, Right, BaseY + 30.0f, HUDTextScale * 1.65f, FColor::White, true);
-}
-
-void APGTDMPlayerHUD::DrawEventFeed()
-{
-	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
-
-	for (int32 Index = FeedMessages.Num() - 1; Index >= 0; --Index)
-	{
-		if (FeedMessages[Index].ExpireTime <= Now)
-		{
-			FeedMessages.RemoveAt(Index);
-		}
-	}
-
-	const float X = Canvas->SizeX - 360.0f;
-	float Y = 86.0f;
-
-	for (const FPGTDMHudFeedMessage& Message : FeedMessages)
-	{
-		DrawShadowText(Message.Message, X, Y, HUDTextScale * 0.9f, FColor::White, false);
-		Y += 22.0f;
-	}
+	PG65DrawScoreboard(this, Font, PC, World, Team0, Team1, W, H);
 }
